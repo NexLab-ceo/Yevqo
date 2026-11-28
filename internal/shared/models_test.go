@@ -42,3 +42,19 @@ func TestMaxDevicesTotalAdvancedPlanIsUnlimited(t *testing.T) {
 		t.Fatalf("Advanced allowance = %d, want effectively unlimited", got)
 	}
 }
+
+
+func TestDeviceLimitForPlanUsesConfiguredLimits(t *testing.T) {
+	if got := DeviceLimitForPlan(UserFree, 2, 1, 10); got != 2 {
+		t.Fatalf("configured Free limit = %d, want 2", got)
+	}
+	if got := DeviceLimitForPlan(UserPro, 3, 1, 2); got != 5 {
+		t.Fatalf("configured Pro limit with bonuses = %d, want 5", got)
+	}
+	if got := DeviceLimitForPlan(UserAdvanced, -1, 1, 0); got < 1<<30 {
+		t.Fatalf("unlimited plan limit = %d, want effectively unlimited", got)
+	}
+	if got := DeviceLimitForPlan(UserPro, 0, 1, 0); got != 1 {
+		t.Fatalf("safe minimum = %d, want 1", got)
+	}
+}
