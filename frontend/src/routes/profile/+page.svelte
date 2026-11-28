@@ -1,12 +1,16 @@
 <script>
+ import { onMount } from 'svelte';
  import {user,notify} from '$lib/stores.js';
- import {changePassword,rotateAgentToken,listAPIKeys,createAPIKey,revokeAPIKey} from '$lib/api.js';
+ import {changePassword,rotateAgentToken,listAPIKeys,createAPIKey,revokeAPIKey,listPublicSubscriptionPlans} from '$lib/api.js';
  import Button from '$lib/components/Button.svelte';
  let copied=false;
  let agentToken='',agentTokenBusy=false;
  let currentPassword='',newPassword='',confirmPassword='',passwordBusy=false;
  let apiKeys=[],apiKeysLoaded=false,apiKeyName='Personal integration',apiKeyBusy=false,apiKeyOnce='';
- $: canUseAPI=$user && (($user.status==='pro' || $user.status==='advanced') || $user.is_admin);
+ let subscriptionPlans=[];
+ onMount(async()=>{const result=await listPublicSubscriptionPlans();if(result.ok)subscriptionPlans=result.data?.plans||[];else notify(result.error||'Не удалось загрузить тарифы','error')});
+ $: currentPlan=$user?subscriptionPlans.find(plan=>plan.code===$user.status):null;
+ $: canUseAPI=$user && ($user.is_admin || !!currentPlan?.api_enabled);
  $: if(canUseAPI && !apiKeysLoaded) loadAPIKeys();
  async function loadAPIKeys(){apiKeysLoaded=true;const r=await listAPIKeys();if(r.ok)apiKeys=r.data?.keys||[];else notify(r.error||'Не удалось загрузить API keys','error')}
  async function addAPIKey(){apiKeyBusy=true;apiKeyOnce='';const r=await createAPIKey(apiKeyName);apiKeyBusy=false;if(r.ok){apiKeyOnce=r.data?.key||'';await loadAPIKeys();notify('API key создан. Скопируйте его сейчас.','success')}else notify(r.error||'Не удалось создать API key','error')}
@@ -14,6 +18,7 @@
  $: referralLink=typeof window!=='undefined'&&$user?window.location.origin+'/register?ref='+$user.referral_code:'';
  async function copy(value){try{await navigator.clipboard.writeText(value);copied=true;notify('Скопировано','success');setTimeout(()=>copied=false,1800)}catch{notify('Не удалось скопировать','error')}}
  function statusLabel(s){return s==='free'?'Free':s==='pro'?'Pro':s==='advanced'?'Advanced':s==='commercial'?'Commercial':s==='blocked'?'Blocked':s}
+ function formatPlanPrice(plan){const amount=(plan.price_cents/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2});return (plan.currency==='EUR'?'€':plan.currency+' ')+amount}
  async function createAgentToken(){
   agentTokenBusy=true;agentToken='';
   const result=await rotateAgentToken();
@@ -33,14 +38,27 @@
 </script>
 <div class="page-header"><div><div class="eyebrow">ACCOUNT</div><h1 class="page-title">Профиль</h1><p class="page-desc">Данные аккаунта, безопасность и реферальная программа.</p></div></div>
 {#if $user}
-<section class="panel"><h2>Account details</h2><div class="details"><div><small>Username</small><strong>{$user.username}</strong></div><div><small>Email</small><strong>{$user.email}</strong></div><div><small>Plan status</small><strong>{$user.is_admin?"Administrator":statusLabel($user.status)}</strong></div><div><small>Device limit</small><strong>{canUseAPI?"Без ограничений":$user.max_devices+$user.bonus_devices}</strong></div></div></section>
+<section class="panel"><h2>Account details</h2><div class="details"><div><small>Username</small><strong>{$user.username}</strong></div><div><small>Email</small><strong>{$user.email}</strong></div><div><small>Plan status</small><strong>{$user.is_admin?"Administrator":statusLabel($user.status)}</strong></div><div><small>Device limit</small><strong>{$user.max_devices>=1000000000?"Без ограничений":$user.max_devices}</strong></div></div></section>
 <section class="panel plans-panel">
  <div class="plans-heading"><div><h2>Подписки Yevqo</h2><p>Выбери уровень возможностей платформы. Все цены указаны за месяц.</p></div><span class="current-plan">Текущий план: {$user.is_admin?'Administrator':statusLabel($user.status)}</span></div>
+ {#if subscriptionPlans.length}
  <div class="plan-grid">
-  <article class:plan-active={$user.status==='free'} class="plan-card"><div class="plan-name">Free</div><div class="plan-price">€0 <small>/ месяц</small></div><ul><li>1 подключённое Android-устройство</li><li>Основные функции проектов и деплоя</li><li>Управление собственным устройством</li></ul></article>
-  <article class:plan-active={$user.status==='pro'} class="plan-card"><div class="plan-name">Pro</div><div class="plan-price">€5,99 <small>/ месяц</small></div><ul><li>Безлимитное подключение Android Agent</li><li>Yevqo REST API и API keys</li><li>Все возможности Free</li></ul></article>
-  <article class:plan-active={$user.status==='advanced'} class="plan-card"><div class="plan-name">Advanced</div><div class="plan-price">€10,99 <small>/ месяц</small></div><ul><li>Всё из Pro</li><li>Agent Network и расширенное управление</li><li>Расширенная аналитика и автоматизация</li><li>Дополнительные security-возможности и лимиты</li></ul><span class="plan-note">Расширенные функции включаются по мере готовности модулей</span></article>
+  {#each subscriptionPlans as plan (plan.code)}
+   <article class:plan-active={$user.status===plan.code} class="plan-card">
+    <div class="plan-name">{plan.name}</div>
+    <div class="plan-price">{formatPlanPrice(plan)} <small>/ месяц</small></div>
+    <ul>
+     <li>{plan.max_agents<0?'Без ограничений по Android Agent':plan.max_agents+' подключённый Android Agent'}</li>
+     <li>{plan.api_enabled?'Yevqo REST API и API keys':'REST API не включён'}</li>
+     <li>Основные возможности проектов и деплоя</li>
+    </ul>
+    {#if plan.code==='advanced'}<span class="plan-note">Дополнительные возможности Advanced включаются по мере готовности модулей</span>{/if}
+   </article>
+  {/each}
  </div>
+ {:else}
+ <p>Загрузка актуальных тарифов…</p>
+ {/if}
  <p class="billing-note">Автоматическая оплата и самостоятельная активация пока не подключены. Сейчас тариф назначается администратором Yevqo.</p>
 </section>
 {#if canUseAPI}
