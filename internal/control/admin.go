@@ -100,6 +100,13 @@ func (s *Server) handleAdminGetUser(w http.ResponseWriter, r *http.Request, user
 	}
 
 	user.IsAdmin = user.Username == s.adminUsername
+	if limit, limitErr := s.effectiveDeviceLimit(r.Context(), user); limitErr != nil {
+		apiError(w, shared.ErrInternal("could not load user's subscription device limit"))
+		return
+	} else {
+		user.MaxDevices = limit
+		user.BonusDevices = 0
+	}
 	devices, _ := s.db.ListDevicesByUser(r.Context(), userID)
 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
