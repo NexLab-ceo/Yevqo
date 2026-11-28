@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { goto } from '$app/navigation';
     import { me } from '$lib/api.js';
-    import { adminListUsers, adminStats, adminGetPlatformSettings, adminSavePlatformSettings, adminGetAgentPackage, adminUploadAgentPackage } from '$lib/api.js';
+    import { adminListUsers, adminStats, adminGetPlatformSettings, adminSavePlatformSettings, adminGetAgentPackage, adminUploadAgentPackage, adminGetSubscriptionPlans, adminSaveSubscriptionPlans } from '$lib/api.js';
     import { notify } from '$lib/stores.js';
     import Button from '$lib/components/Button.svelte';
     import Card from '$lib/components/Card.svelte';
@@ -25,6 +25,9 @@
     let agentPackageFile = null;
     let platformLoading = false;
     let platformSaving = false;
+    let subscriptionPlans = [];
+    let subscriptionsLoading = false;
+    let subscriptionsSaving = false;
     let platform = { public_url: '', cloudflare_oauth_client_id: '', cloudflare_oauth_token_auth_method: 'client_secret_post', cloudflare_oauth_secret_set: false, cloudflare_oauth_client_secret: '', clear_cloudflare_oauth_secret: false, callback_url: '', github_app_configured: false, github_app_id: '', github_app_slug: '', github_app_private_key_set: false, github_app_private_key: '', clear_github_app_private_key: false };
 
     // Загружаем статистику и пользователей.
@@ -38,6 +41,7 @@
         await loadAll();
         await loadPlatformSettings();
         await loadAgentPackage();
+        await loadSubscriptionPlans();
         loading = false;
     });
 
@@ -81,6 +85,32 @@
         const picker = document.getElementById('agent-package-file');
         if (picker) picker.value = '';
         notify('Yevqo Agent опубликован. Устройства смогут получить обновление с этого сервера.', 'success');
+    }
+
+    async function loadSubscriptionPlans() {
+        subscriptionsLoading = true;
+        const res = await adminGetSubscriptionPlans();
+        subscriptionsLoading = false;
+        if (!res.ok) { reportAdminError('Не удалось загрузить тарифы', res); return; }
+        subscriptionPlans = (res.data?.plans || []).map(plan => ({ ...plan, price_input: (plan.price_cents / 100).toFixed(2) }));
+    }
+
+    async function saveSubscriptionPlans() {
+        if (subscriptionsSaving) return;
+        const plans = subscriptionPlans.map(plan => {
+            const price = Number(plan.price_input);
+            return { code: plan.code, price_cents: Number.isFinite(price) ? Math.round(price * 100) : -1, max_agents: Number(plan.max_agents), api_enabled: !!plan.api_enabled };
+        });
+        if (plans.some(plan => plan.price_cents < 0 || !Number.isInteger(plan.max_agents))) {
+            notify('Проверь цену и лимит Agent во всех тарифах', 'error');
+            return;
+        }
+        subscriptionsSaving = true;
+        const res = await adminSaveSubscriptionPlans(plans);
+        subscriptionsSaving = false;
+        if (!res.ok) { reportAdminError('Не удалось сохранить тарифы', res); return; }
+        subscriptionPlans = (res.data?.plans || []).map(plan => ({ ...plan, price_input: (plan.price_cents / 100).toFixed(2) }));
+        notify('Тарифы и ограничения сохранены', 'success');
     }
 
     async function loadPlatformSettings() {
@@ -252,29 +282,30 @@
     {:else if activeTab === 'subscriptions'}
         <div class="platform-settings">
             <div class="section-header">
-                <div><h2 class="section-title">Тарифы Yevqo</h2><p class="setting-help">Текущая модель доступа платформы. Назначение тарифа пользователю выполняется вручную.</p></div>
-                <span class="section-count">Биллинг не подключён</span>
+                <div><h2 class="section-title">Тарифы Yevqo</h2><p class="setting-help">Изменения применяются к новым подключениям Agent и проверкам доступа к REST API. Текущие аккаунты не переключаются автоматически.</p></div>
+                <Button size="sm" variant="default" on:click={loadSubscriptionPlans} disabled={subscriptionsLoading}>Обновить</Button>
             </div>
-            <div class="stats-grid subscription-plans">
-                <Card>
-                    <div class="subscription-plan-head"><h3>Free</h3><strong>€0 <small>/ месяц</small></strong></div>
-                    <p class="setting-help">Базовый доступ к платформе.</p>
-                    <ul><li>1 подключённый Android Agent</li><li>Основные функции проектов и деплоя</li></ul>
-                    <span class="subscription-state">Действующий тариф</span>
-                </Card>
-                <Card>
-                    <div class="subscription-plan-head"><h3>Pro</h3><strong>€5.99 <small>/ месяц</small></strong></div>
-                    <p class="setting-help">Расширенный доступ для нескольких устройств.</p>
-                    <ul><li>Неограниченное количество Android Agent</li><li>Yevqo REST API и API keys</li></ul>
-                    <span class="subscription-state">Возможности реализованы</span>
-                </Card>
-                <Card>
-                    <div class="subscription-plan-head"><h3>Advanced</h3><strong>€10.99 <small>/ месяц</small></strong></div>
-                    <p class="setting-help">Расширенный тариф — дополнительные возможности ещё в разработке.</p>
-                    <ul><li>Включает текущие возможности Pro</li><li>Agent Network, аналитика, автоматизация, безопасность и повышенные лимиты — запланированы</li></ul>
-                    <span class="subscription-state">Часть возможностей запланирована</span>
-                </Card>
-            </div>
+            {#if subscriptionsLoading}
+                <div class="empty">Загрузка тарифов…</div>
+            {:else if subscriptionPlans.length}
+                <div class="stats-grid subscription-plans">
+                    {#each subscriptionPlans as plan (plan.code)}
+                        <Card>
+                            <div class="subscription-plan-head"><h3>{plan.name}</h3><span class="section-count">{plan.code.toUpperCase()}</span></div>
+                            <label for="price-{plan.code}">Цена в месяц (€)</label>
+                            <input id="price-{plan.code}" type="number" min="0" max="999999.99" step="0.01" bind:value={plan.price_input} disabled={plan.code === 'free'} />
+                            {#if plan.code === 'free'}<p class="setting-help">Free остаётся бесплатным.</p>{/if}
+                            <label for="agents-{plan.code}">Подключённые Android Agent</label>
+                            <input id="agents-{plan.code}" type="number" min="-1" max="10000" step="1" bind:value={plan.max_agents} />
+                            <p class="setting-help">Укажи -1 для неограниченного количества. Допустимый диапазон: 1–10000 или -1.</p>
+                            <label class="checkbox-line"><input type="checkbox" bind:checked={plan.api_enabled} /> Доступ к Yevqo REST API и API keys</label>
+                        </Card>
+                    {/each}
+                </div>
+                <div class="setting-actions"><Button on:click={saveSubscriptionPlans} disabled={subscriptionsSaving}>{subscriptionsSaving ? 'Сохранение…' : 'Сохранить тарифы'}</Button></div>
+            {:else}
+                <Card><p class="setting-help">Каталог тарифов пока пуст. Проверь, что миграция 035_subscription_catalog.sql применена при запуске Control Plane.</p></Card>
+            {/if}
             <Card>
                 <h3>Управление подписками пользователей</h3>
                 <p class="setting-help">Выбери пользователя, чтобы открыть его карточку и назначить Free, Pro или Advanced. Основной администратор сохраняет полный доступ; заблокированные аккаунты остаются заблокированными.</p>
@@ -296,7 +327,7 @@
             </Card>
             <Card>
                 <h3>Платежи и автоматическое продление</h3>
-                <p class="setting-help">Пока не реализованы: checkout, приём платежей, рекуррентные списания, счета, отмена подписки и автоматическая активация тарифа. Указанные цены — текущая модель тарифов, а не доступный способ оплаты.</p>
+                <p class="setting-help">Checkout, приём платежей, рекуррентные списания, счета, отмена подписки и автоматическая активация тарифа пока не реализованы. Назначение тарифа остаётся ручным.</p>
             </Card>
         </div>
     {:else}
