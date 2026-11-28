@@ -222,6 +222,13 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 	}
 
 	user.IsAdmin = user.Username == s.adminUsername
+	if limit, err := s.effectiveDeviceLimit(r.Context(), user); err != nil {
+		apiError(w, shared.ErrInternal("could not load current subscription limits"))
+		return
+	} else {
+		user.MaxDevices = limit
+		user.BonusDevices = 0
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"ok":   true,
 		"user": user,
@@ -357,7 +364,9 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 			out = append(out, deviceView{Device:d, SiteCount:len(sites), WorkspaceOwnerID:ownerID, WorkspaceRole:role})
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok":true,"devices":out,"limit":user.MaxDevicesTotal()})
+	limit, limitErr := s.effectiveDeviceLimit(r.Context(), user)
+	if limitErr != nil { apiError(w, shared.ErrInternal("could not load current subscription device limit")); return }
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok":true,"devices":out,"limit":limit})
 }
 
 func (s *Server) handleDeviceByID(w http.ResponseWriter, r *http.Request) {
