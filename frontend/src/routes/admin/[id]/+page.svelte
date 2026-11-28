@@ -146,7 +146,7 @@
             </div>
             <div class="info-item">
                 <div class="info-label">Лимит устройств</div>
-                <div class="info-value mono">{user.is_admin || user.status === 'pro' || user.status === 'advanced' ? 'Без ограничений' : `${user.max_devices + user.bonus_devices} (${user.max_devices} базовых + ${user.bonus_devices} бонусных)`}</div>
+                <div class="info-value mono">{user.is_admin || user.max_devices >= 1000000000 ? 'Без ограничений' : `${user.max_devices} подключённых Agent`}</div>
             </div>
             <div class="info-item">
                 <div class="info-label">Создан</div>
