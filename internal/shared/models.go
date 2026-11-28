@@ -84,6 +84,15 @@ func DeviceLimitFor(status string, maxDevices, bonusDevices int) int {
 	return limit
 }
 
+// DeviceLimitForPlan applies the editable catalog limit. A value of -1 means unlimited.
+func DeviceLimitForPlan(status string, planLimit, maxDevices, bonusDevices int) int {
+	if planLimit < 0 { return int(^uint(0) >> 1) }
+	limit := planLimit
+	if status != UserFree { limit += bonusDevices }
+	if limit < 1 { return 1 }
+	return limit
+}
+
 // MaxDevicesTotal — сколько телефонов можно подключить по тарифу.
 func (u *User) MaxDevicesTotal() int {
 	if u.IsAdmin { return int(^uint(0) >> 1) }
