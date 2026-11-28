@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"encoding/hex"
 	"net/http"
 	"strconv"
@@ -17,14 +18,22 @@ func apiKeyDigest(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func (s *Server) canUseProFeatures(user *shared.User) bool {
-	return user != nil && (user.Username == s.adminUsername || (user.Status == shared.UserPro || user.Status == shared.UserAdvanced))
+func (s *Server) canUseProFeatures(ctx context.Context, user *shared.User) (bool, error) {
+	if user == nil { return false, nil }
+	if user.Username == s.adminUsername { return true, nil }
+	var enabled bool
+	err := s.db.conn.QueryRowContext(ctx, `SELECT api_enabled FROM subscription_plans WHERE code=?`, user.Status).Scan(&enabled)
+	if err == sql.ErrNoRows { return false, nil }
+	if err != nil { return false, err }
+	return enabled, nil
 }
 
 func (s *Server) handleAPIKeys(w http.ResponseWriter, r *http.Request) {
 	user := UserFromContext(r.Context())
-	if !s.canUseProFeatures(user) {
-		apiError(w, shared.ErrForbidden("Yevqo API is available on Pro and Advanced plans"))
+	allowed, entitlementErr := s.canUseProFeatures(r.Context(), user)
+	if entitlementErr != nil { apiError(w, shared.ErrInternal("could not load API subscription entitlement")); return }
+	if !allowed {
+		apiError(w, shared.ErrForbidden("Yevqo API is not enabled on the current subscription plan"))
 		return
 	}
 	switch r.Method {
@@ -63,7 +72,9 @@ func (s *Server) handleAPIKeys(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleAPIKeyByID(w http.ResponseWriter,r *http.Request) {
 	user:=UserFromContext(r.Context())
-	if !s.canUseProFeatures(user) { apiError(w,shared.ErrForbidden("Yevqo API is available on Pro and Advanced plans")); return }
+	allowed, entitlementErr := s.canUseProFeatures(r.Context(), user)
+	if entitlementErr != nil { apiError(w, shared.ErrInternal("could not load API subscription entitlement")); return }
+	if !allowed { apiError(w,shared.ErrForbidden("Yevqo API is not enabled on the current subscription plan")); return }
 	if r.Method!=http.MethodDelete { http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
 	raw:=strings.Trim(strings.TrimPrefix(r.URL.Path,"/api/api-keys/"),"/")
 	id,err:=strconv.ParseInt(raw,10,64)
@@ -83,7 +94,7 @@ func (s *Server) requireProAPI(next http.HandlerFunc) http.HandlerFunc {
 		token:=strings.TrimSpace(strings.TrimPrefix(header,"Bearer "))
 		if len(token)<40 || len(token)>128 { apiError(w,shared.ErrUnauthorized("invalid API key")); return }
 		var userID,keyID int64
-		err:=s.db.conn.QueryRowContext(r.Context(),`SELECT k.id,k.user_id FROM api_keys k JOIN users u ON u.id=k.user_id WHERE k.key_hash=? AND k.revoked_at IS NULL AND u.status<>'blocked' AND (u.status IN ('pro','advanced') OR u.username=?)`,apiKeyDigest(token),s.adminUsername).Scan(&keyID,&userID)
+		err:=s.db.conn.QueryRowContext(r.Context(),`SELECT k.id,k.user_id FROM api_keys k JOIN users u ON u.id=k.user_id LEFT JOIN subscription_plans p ON p.code=u.status WHERE k.key_hash=? AND k.revoked_at IS NULL AND u.status<>'blocked' AND (COALESCE(p.api_enabled,0)=1 OR u.username=?)`,apiKeyDigest(token),s.adminUsername).Scan(&keyID,&userID)
 		if err!=nil { apiError(w,shared.ErrUnauthorized("invalid or inactive API key")); return }
 		user,err:=s.db.GetUserByID(r.Context(),userID)
 		if err!=nil { apiError(w,shared.ErrUnauthorized("API account unavailable")); return }
