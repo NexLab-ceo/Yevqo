@@ -153,16 +153,16 @@ func (s *Server) handleAdminSetPlan(w http.ResponseWriter, r *http.Request, user
 		apiError(w, shared.ErrBadRequest("the primary administrator account always has unlimited access"))
 		return
 	}
+	var apiEnabled bool
+	if planErr := s.db.conn.QueryRowContext(r.Context(), `SELECT api_enabled FROM subscription_plans WHERE code=?`, in.Plan).Scan(&apiEnabled); planErr != nil {
+		apiError(w, shared.ErrInternal("could not load target plan entitlements"))
+		return
+	}
 	res, err := s.db.conn.ExecContext(r.Context(), `UPDATE users SET status=? WHERE id=? AND status<>'blocked'`, in.Plan, userID)
 	if err != nil { apiError(w, shared.ErrInternal("could not update account plan")); return }
 	changed, _ := res.RowsAffected()
 	if changed == 0 {
 		apiError(w, shared.ErrConflict("account is blocked or plan is unchanged"))
-		return
-	}
-	var apiEnabled bool
-	if planErr := s.db.conn.QueryRowContext(r.Context(), `SELECT api_enabled FROM subscription_plans WHERE code=?`, in.Plan).Scan(&apiEnabled); planErr != nil {
-		apiError(w, shared.ErrInternal("could not load target plan entitlements"))
 		return
 	}
 	if !apiEnabled {
