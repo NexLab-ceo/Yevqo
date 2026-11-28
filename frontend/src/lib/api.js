@@ -390,6 +390,11 @@ export async function adminSetUserPlan(id, plan) {
     return request('POST', `/admin/api/users/${encodeURIComponent(id)}/plan`, { plan });
 }
 
+export async function listPublicSubscriptionPlans() { return request('GET', '/api/subscriptions'); }
+export async function adminGetSubscriptionPlans() { return request('GET', '/admin/api/subscriptions'); }
+export async function adminSaveSubscriptionPlans(plans) { return request('PUT', '/admin/api/subscriptions', { plans }); }
+
+
 
 // === Platform administration ===
 export async function adminGetPlatformSettings() { return request('GET', '/admin/api/settings/platform'); }
