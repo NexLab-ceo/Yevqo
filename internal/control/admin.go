@@ -160,8 +160,16 @@ func (s *Server) handleAdminSetPlan(w http.ResponseWriter, r *http.Request, user
 		apiError(w, shared.ErrConflict("account is blocked or plan is unchanged"))
 		return
 	}
-	if in.Plan == shared.UserFree {
-		_, _ = s.db.conn.ExecContext(r.Context(), `UPDATE api_keys SET revoked_at=UTC_TIMESTAMP() WHERE user_id=? AND revoked_at IS NULL`, userID)
+	var apiEnabled bool
+	if planErr := s.db.conn.QueryRowContext(r.Context(), `SELECT api_enabled FROM subscription_plans WHERE code=?`, in.Plan).Scan(&apiEnabled); planErr != nil {
+		apiError(w, shared.ErrInternal("could not load target plan entitlements"))
+		return
+	}
+	if !apiEnabled {
+		if _, revokeErr := s.db.conn.ExecContext(r.Context(), `UPDATE api_keys SET revoked_at=UTC_TIMESTAMP() WHERE user_id=? AND revoked_at IS NULL`, userID); revokeErr != nil {
+			apiError(w, shared.ErrInternal("plan changed but API keys could not be revoked"))
+			return
+		}
 	}
 	s.logAdminAction(r, "account_plan_changed", userID)
 	writeJSON(w, http.StatusOK, map[string]interface{}{"ok":true,"plan":in.Plan})
