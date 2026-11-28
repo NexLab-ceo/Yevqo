@@ -71,6 +71,11 @@ func (s *Server) handleAdminSubscriptions(w http.ResponseWriter, r *http.Request
 		for _,p:=range in.Plans {
 			_,err=tx.ExecContext(r.Context(),`UPDATE subscription_plans SET price_cents=?,max_agents=?,api_enabled=? WHERE code=?`,p.PriceCents,p.MaxAgents,p.APIEnabled,p.Code)
 			if err!=nil { apiError(w,shared.ErrInternal("could not save "+p.Code+" subscription plan")); return }
+			if !p.APIEnabled {
+				if _,err=tx.ExecContext(r.Context(), `UPDATE api_keys SET revoked_at=UTC_TIMESTAMP() WHERE revoked_at IS NULL AND user_id IN (SELECT id FROM users WHERE status=?)`,p.Code); err!=nil {
+					apiError(w,shared.ErrInternal("could not revoke API keys for "+p.Code+" plan")); return
+				}
+			}
 		}
 		if err=tx.Commit();err!=nil { apiError(w,shared.ErrInternal("could not commit subscription settings")); return }
 		admin:=UserFromContext(r.Context())
