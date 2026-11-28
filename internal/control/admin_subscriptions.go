@@ -39,7 +39,7 @@ func (s *Server) handlePublicSubscriptions(w http.ResponseWriter, r *http.Reques
 	if r.Method != http.MethodGet { http.Error(w,"method not allowed",http.StatusMethodNotAllowed); return }
 	plans,err:=s.loadSubscriptionPlans(r.Context())
 	if err!=nil { apiError(w,shared.ErrInternal("could not load subscription plans")); return }
-	writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"plans":plans,"billing":{"enabled":false,"mode":"manual"}})
+	writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"plans":plans,"billing":map[string]interface{}{"enabled":false,"mode":"manual"}})
 }
 
 func (s *Server) handleAdminSubscriptions(w http.ResponseWriter, r *http.Request) {
@@ -47,7 +47,7 @@ func (s *Server) handleAdminSubscriptions(w http.ResponseWriter, r *http.Request
 	case http.MethodGet:
 		plans,err:=s.loadSubscriptionPlans(r.Context())
 		if err!=nil { apiError(w,shared.ErrInternal("could not load subscription plans")); return }
-		writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"plans":plans,"billing":{"enabled":false,"mode":"manual"}})
+		writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"plans":plans,"billing":map[string]interface{}{"enabled":false,"mode":"manual"}})
 	case http.MethodPut:
 		var in struct { Plans []subscriptionPlan `json:"plans"` }
 		if err:=decodeJSON(r,&in);err!=nil { apiError(w,shared.ErrBadRequest("invalid subscription settings JSON: "+err.Error())); return }
@@ -84,7 +84,7 @@ func (s *Server) handleAdminSubscriptions(w http.ResponseWriter, r *http.Request
 		}
 		plans,err:=s.loadSubscriptionPlans(r.Context())
 		if err!=nil { apiError(w,shared.ErrInternal("plans were saved but could not be reloaded")); return }
-		writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"plans":plans,"billing":{"enabled":false,"mode":"manual"}})
+		writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"plans":plans,"billing":map[string]interface{}{"enabled":false,"mode":"manual"}})
 	default:
 		http.Error(w,"method not allowed",http.StatusMethodNotAllowed)
 	}
