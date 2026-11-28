@@ -24,7 +24,7 @@ import (
 const (
  cloudflareOAuthAuthorizeURL = "https://dash.cloudflare.com/oauth2/auth"
  cloudflareOAuthTokenURL = "https://dash.cloudflare.com/oauth2/token"
- cloudflareOAuthScopes = "zone.read dns.write argotunnel.read argotunnel.write"
+ cloudflareOAuthScopes = "offline_access zone.read dns.write argotunnel.read argotunnel.write"
 )
 
 type cloudflareOAuthClientConfig struct { ClientID, ClientSecret, RedirectURI, AuthMethod string }
@@ -32,6 +32,8 @@ type cloudflareOAuthTokenResponse struct {
  AccessToken string `json:"access_token"`
  RefreshToken string `json:"refresh_token"`
  ExpiresIn int64 `json:"expires_in"`
+ Scope string `json:"scope"`
+ TokenType string `json:"token_type"`
 }
 
 func (s *Server) cloudflareOAuthClient(ctx context.Context) (cloudflareOAuthClientConfig,error) {
@@ -106,7 +108,7 @@ func (s *Server) handleCloudflareOAuthCallback(w http.ResponseWriter,r *http.Req
  cfg,e:=s.cloudflareOAuthClient(r.Context());if e!=nil{fail("oauth_client_configuration",e);return}
  ctx,cancel:=context.WithTimeout(r.Context(),20*time.Second);defer cancel()
  tokens,e:=s.cloudflareOAuthTokenRequest(ctx,cfg,url.Values{"grant_type":{"authorization_code"},"code":{code},"redirect_uri":{cfg.RedirectURI}})
- if e!=nil{fail("token_exchange",e);return};if tokens.RefreshToken==""{fail("missing_refresh_token",fmt.Errorf("token response did not contain refresh_token"));return};if tokens.ExpiresIn<60{fail("invalid_token_lifetime",fmt.Errorf("expires_in=%d; expected at least 60 seconds",tokens.ExpiresIn));return}
+ if e!=nil{fail("token_exchange",e);return};if tokens.RefreshToken==""{fail("missing_refresh_token",fmt.Errorf("token response omitted refresh_token (token_type=%q expires_in=%d scope=%q access_token_present=%t)",tokens.TokenType,tokens.ExpiresIn,tokens.Scope,tokens.AccessToken!=""));return};if tokens.ExpiresIn<60{fail("invalid_token_lifetime",fmt.Errorf("expires_in=%d; expected at least 60 seconds",tokens.ExpiresIn));return}
  an,ac,e:=encryptCredential(s.credentialKey,[]byte(tokens.AccessToken));if e!=nil{fail("encrypt_access_token",e);return}
  rn,rc,e:=encryptCredential(s.credentialKey,[]byte(tokens.RefreshToken));if e!=nil{fail("encrypt_refresh_token",e);return}
  expiry:=time.Now().UTC().Add(time.Duration(tokens.ExpiresIn)*time.Second)
