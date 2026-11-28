@@ -249,6 +249,13 @@ func (db *DB) UpsertDevice(ctx context.Context, d *shared.Device, unlimited bool
 		return nil, fmt.Errorf("count registered devices: %w", err)
 	}
 	limit := shared.DeviceLimitFor(accountStatus, maxDevices, bonusDevices)
+	var configuredLimit int
+	planErr := tx.QueryRowContext(ctx, `SELECT max_agents FROM subscription_plans WHERE code = ?`, accountStatus).Scan(&configuredLimit)
+	if planErr == nil {
+		limit = shared.DeviceLimitForPlan(accountStatus, configuredLimit, maxDevices, bonusDevices)
+	} else if planErr != sql.ErrNoRows {
+		return nil, fmt.Errorf("load subscription device limit: %w", planErr)
+	}
 	if !unlimited && count >= limit {
 		return nil, shared.ErrForbidden("device limit reached: your current plan allows " + strconv.Itoa(limit) + " connected phone(s); disconnect a phone or upgrade your plan")
 	}
