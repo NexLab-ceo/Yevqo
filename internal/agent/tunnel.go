@@ -95,6 +95,15 @@ func (m *TunnelManager) StartTunnel(siteID string, port int, tunnelToken, hostna
 		return 0, fmt.Errorf("open tunnel log: %w", err)
 	}
 
+	// Capture the current end of the append-only log. Readiness must be based
+	// exclusively on output from this process, never on a previous attempt.
+	logInfo, err := logFile.Stat()
+	if err != nil {
+		logFile.Close()
+		return 0, fmt.Errorf("stat tunnel log: %w", err)
+	}
+	logOffset := logInfo.Size()
+
 	// Не передаём секрет в argv: его можно было увидеть через список процессов.
 	// Для remotely-managed Tunnel Cloudflare хранит ingress-маршруты в Zero Trust.
 	cmd := exec.Command(binary, "tunnel", "run", "--no-autoupdate", "--token-file", tokenPath)
@@ -117,7 +126,7 @@ func (m *TunnelManager) StartTunnel(siteID string, port int, tunnelToken, hostna
 	_ = cmd.Process.Release()
 
 	// Ждём подтверждения регистрации соединения на edge, а не просто живого PID.
-	if err := waitForTunnelReady(pid, logPath, 20*time.Second); err != nil {
+	if err := waitForTunnelReady(pid, logPath, logOffset, 30*time.Second); err != nil {
 		_ = killProcess(pid)
 		return 0, fmt.Errorf("Cloudflare Tunnel did not become ready: %w (see %s)", err, logPath)
 	}
@@ -146,19 +155,62 @@ func validTunnelSiteID(id string) bool {
 }
 
 // waitForTunnelReady requires cloudflared to report an edge connection registration.
-func waitForTunnelReady(pid int, logPath string, timeout time.Duration) error {
- deadline := time.Now().Add(timeout)
- for time.Now().Before(deadline) {
-  if !isAlive(pid) { return errors.New("cloudflared process exited before registering an edge connection") }
-  data, err := os.ReadFile(logPath)
-  if err == nil {
-   logs := strings.ToLower(string(data))
-   if strings.Contains(logs, "registered tunnel connection") || strings.Contains(logs, "connection registered") { return nil }
-   if strings.Contains(logs, "invalid tunnel token") || strings.Contains(logs, "unauthorized") { return errors.New("Cloudflare rejected the tunnel credentials") }
-  }
-  time.Sleep(500 * time.Millisecond)
- }
- return errors.New("timed out waiting for a registered tunnel connection")
+func waitForTunnelReady(pid int, logPath string, offset int64, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	var recent []string
+	for time.Now().Before(deadline) {
+		if !isAlive(pid) {
+			if len(recent) > 0 {
+				return fmt.Errorf("cloudflared process exited before registering an edge connection; latest output: %s", strings.Join(recent, " | "))
+			}
+			return errors.New("cloudflared process exited before registering an edge connection")
+		}
+		file, err := os.Open(logPath)
+		if err == nil {
+			_, _ = file.Seek(offset, io.SeekStart)
+			buffer := make([]byte, 16*1024)
+			n, _ := file.Read(buffer)
+			_ = file.Close()
+			if n > 0 {
+				offset += int64(n)
+				for _, line := range strings.Split(string(buffer[:n]), "\n") {
+					line = strings.TrimSpace(line)
+					if line == "" { continue }
+					line = redactTunnelLogLine(line)
+					recent = append(recent, line)
+					if len(recent) > 6 { recent = recent[len(recent)-6:] }
+					lower := strings.ToLower(line)
+					if strings.Contains(lower, "registered tunnel connection") ||
+						strings.Contains(lower, "connection registered") {
+						return nil
+					}
+					if strings.Contains(lower, "invalid tunnel token") ||
+						strings.Contains(lower, "unauthorized") {
+						return errors.New("Cloudflare rejected the tunnel credentials")
+					}
+				}
+			}
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+	if len(recent) > 0 {
+		return fmt.Errorf("timed out waiting for a registered tunnel connection; latest cloudflared output: %s", strings.Join(recent, " | "))
+	}
+	return errors.New("timed out waiting for a registered tunnel connection; cloudflared produced no new log output")
+}
+
+// redactTunnelLogLine removes common credential-bearing values before a log
+// fragment is included in an Agent command error returned to the Control Plane.
+func redactTunnelLogLine(line string) string {
+	lower := strings.ToLower(line)
+	for _, marker := range []string{"token=", "token:", "authorization:", "bearer "} {
+		if i := strings.Index(lower, marker); i >= 0 {
+			line = line[:i] + marker + "[REDACTED]"
+			lower = strings.ToLower(line)
+		}
+	}
+	if len(line) > 500 { line = line[:500] }
+	return line
 }
 
 // ============================================================
