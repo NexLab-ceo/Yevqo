@@ -174,6 +174,7 @@
         <button class:active={activeTab === 'overview'} on:click={() => activeTab = 'overview'}>Обзор и пользователи</button>
         <button class:active={activeTab === 'settings'} on:click={() => activeTab = 'settings'}>Настройки платформы</button>
         <button class:active={activeTab === 'packages'} on:click={() => activeTab = 'packages'}>Agent-пакеты</button>
+        <button class:active={activeTab === 'subscriptions'} on:click={() => activeTab = 'subscriptions'}>Подписки</button>
     </div>
     {#if activeTab === 'packages'}
         <div class="platform-settings">
@@ -247,6 +248,56 @@
                     <div class="setting-actions"><Button on:click={savePlatformSettings} disabled={platformSaving}>{platformSaving ? 'Сохранение…' : 'Сохранить настройки'}</Button></div>
                 </Card>
             {/if}
+        </div>
+    {:else if activeTab === 'subscriptions'}
+        <div class="platform-settings">
+            <div class="section-header">
+                <div><h2 class="section-title">Тарифы Yevqo</h2><p class="setting-help">Текущая модель доступа платформы. Назначение тарифа пользователю выполняется вручную.</p></div>
+                <span class="section-count">Биллинг не подключён</span>
+            </div>
+            <div class="stats-grid subscription-plans">
+                <Card>
+                    <div class="subscription-plan-head"><h3>Free</h3><strong>€0 <small>/ месяц</small></strong></div>
+                    <p class="setting-help">Базовый доступ к платформе.</p>
+                    <ul><li>1 подключённый Android Agent</li><li>Основные функции проектов и деплоя</li></ul>
+                    <span class="subscription-state">Действующий тариф</span>
+                </Card>
+                <Card>
+                    <div class="subscription-plan-head"><h3>Pro</h3><strong>€5.99 <small>/ месяц</small></strong></div>
+                    <p class="setting-help">Расширенный доступ для нескольких устройств.</p>
+                    <ul><li>Неограниченное количество Android Agent</li><li>Yevqo REST API и API keys</li></ul>
+                    <span class="subscription-state">Возможности реализованы</span>
+                </Card>
+                <Card>
+                    <div class="subscription-plan-head"><h3>Advanced</h3><strong>€10.99 <small>/ месяц</small></strong></div>
+                    <p class="setting-help">Расширенный тариф — дополнительные возможности ещё в разработке.</p>
+                    <ul><li>Включает текущие возможности Pro</li><li>Agent Network, аналитика, автоматизация, безопасность и повышенные лимиты — запланированы</li></ul>
+                    <span class="subscription-state">Часть возможностей запланирована</span>
+                </Card>
+            </div>
+            <Card>
+                <h3>Управление подписками пользователей</h3>
+                <p class="setting-help">Выбери пользователя, чтобы открыть его карточку и назначить Free, Pro или Advanced. Основной администратор сохраняет полный доступ; заблокированные аккаунты остаются заблокированными.</p>
+                {#if users.length}
+                    <div class="users-list subscription-users">
+                        {#each users as user (user.id)}
+                            <button class="user-row subscription-user-row" type="button" on:click={() => openUser(user)}>
+                                <span class="user-info"><span class="user-name">{user.username}<span class="user-status {statusClass(user.status)}">{statusLabel(user.status)}</span></span><span class="user-meta">{user.email || ('ID ' + user.id)}</span></span>
+                                <span class="subscription-open">Управлять тарифом →</span>
+                            </button>
+                        {/each}
+                    </div>
+                    {#if total > 50}
+                        <div class="pagination"><Button size="sm" variant="default" on:click={() => changePage(-1)} disabled={page <= 1}>Назад</Button><span class="page-info">Страница {page} из {Math.ceil(total / 50)}</span><Button size="sm" variant="default" on:click={() => changePage(1)} disabled={page >= Math.ceil(total / 50)}>Далее</Button></div>
+                    {/if}
+                {:else}
+                    <p class="setting-help">Пользователи не найдены.</p>
+                {/if}
+            </Card>
+            <Card>
+                <h3>Платежи и автоматическое продление</h3>
+                <p class="setting-help">Пока не реализованы: checkout, приём платежей, рекуррентные списания, счета, отмена подписки и автоматическая активация тарифа. Указанные цены — текущая модель тарифов, а не доступный способ оплаты.</p>
+            </Card>
         </div>
     {:else}
     <!-- Статистика -->
@@ -404,6 +455,17 @@
         font-family: ui-monospace, monospace;
     }
 
+    .subscription-plans { margin-bottom: 16px; }
+    .subscription-plan-head { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+    .subscription-plan-head h3 { margin:0; font-size:15px; color:var(--text-main); }
+    .subscription-plan-head strong { font-size:20px; color:var(--text-main); white-space:nowrap; }
+    .subscription-plan-head small { font-size:11px; font-weight:400; color:var(--text-muted); }
+    .subscription-plans ul { padding-left:18px; color:var(--text-muted); font-size:12px; line-height:1.8; }
+    .subscription-state { display:inline-block; margin-top:8px; color:var(--text-muted); font-size:11px; }
+    .subscription-users { margin-top:12px; }
+    .subscription-user-row { width:100%; border:1px solid var(--border); background:var(--bg-surface); border-radius:8px; padding:12px; text-align:left; cursor:pointer; }
+    .subscription-user-row:hover { border-color:var(--accent); }
+    .subscription-open { color:var(--accent); font-size:12px; white-space:nowrap; }
     .section-header {
         display: flex;
         justify-content: space-between;
