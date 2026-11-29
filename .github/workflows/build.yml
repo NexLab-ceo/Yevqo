@@ -74,6 +74,7 @@ jobs:
           bash -n packaging/setup-control.sh
           bash -n packaging/setup-all.sh
           bash -n scripts/install-agent.sh
+          bash -n scripts/install-control.sh
           bash -n scripts/update-agent.sh
           bash -n scripts/auto-update-service.sh
           bash -n scripts/termux-pkg.sh
