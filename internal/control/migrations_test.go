@@ -219,3 +219,16 @@ func TestPlatformAdminAuditOutcome(t *testing.T) {
 		if got := platformAdminAuditOutcome(status); got != want { t.Errorf("status %d outcome = %q, want %q", status, got, want) }
 	}
 }
+
+func TestMigrationContentHashDetectsEditedAppliedMigration(t *testing.T) {
+	original := []byte("CREATE TABLE example (id BIGINT);\n")
+	applied := migrationContentHash(original)
+	if got := migrationContentHash(original); got != applied {
+		t.Fatalf("same migration content produced different hash: %q != %q", got, applied)
+	}
+	changed := []byte("CREATE TABLE example (id BIGINT, name VARCHAR(64));\n")
+	if got := migrationContentHash(changed); got == applied {
+		t.Fatal("edited migration unexpectedly retained its original checksum")
+	}
+}
+
