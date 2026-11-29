@@ -1,7 +1,7 @@
 -- External billing lifecycle. Payment collection remains on the separately operated billing service.
 CREATE TABLE IF NOT EXISTS user_subscriptions (
     id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
-    user_id BIGINT NOT NULL,
+    user_id BIGINT UNSIGNED NOT NULL,
     plan_code VARCHAR(24) NOT NULL,
     status VARCHAR(24) NOT NULL,
     provider VARCHAR(48) NOT NULL DEFAULT 'external',
