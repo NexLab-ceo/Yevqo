@@ -147,7 +147,7 @@ func TestStartCommandFallsBackOnPermissionDenied(t *testing.T) {
 func TestRunCommandOutputFallsBackAndPreservesArgv(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "termux-version")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\\nprintf 'version:%s\\n' \"$1\"\\n"), 0o700); err != nil {
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
@@ -163,7 +163,7 @@ func TestRunCommandOutputFallsBackAndPreservesArgv(t *testing.T) {
 		return candidate.Output()
 	})
 	if err != nil { t.Fatalf("expected command output fallback to succeed: %v", err) }
-	if attempts != 2 || strings.TrimSpace(string(output)) != "version:1.2.3" {
+	if attempts != 2 || strings.TrimSpace(string(output)) != "<1.2.3>" {
 		t.Fatalf("unexpected fallback output/attempts: %d %q", attempts, output)
 	}
 }
@@ -171,7 +171,7 @@ func TestRunCommandOutputFallsBackAndPreservesArgv(t *testing.T) {
 func TestRunCommandCombinedOutputFallsBackAndPreservesArgv(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "termux-tool")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\\nprintf '<%s>\\n' \"$@\"\\n"), 0o700); err != nil {
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	shell, err := exec.LookPath("sh")
