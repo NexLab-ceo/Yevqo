@@ -8,6 +8,13 @@ UPDATE_BASE="https://app.yevqo.cc.cd/updates/agent"
 PACKAGE_VERSION="0.1.0-dev.1847"
 PACKAGE_SHA256="9c54bf56da1bf1e863ac6339e9da1af9d0b58e57ac819b3e2accdf932364b96f"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+PKG_BIN="$(command -v pkg 2>/dev/null || true)"
+termux_pkg() {
+  if pkg "$@"; then return 0; fi
+  local status=$?
+  if [ "$status" -ne 126 ] || [ -z "$PKG_BIN" ] || [ ! -x /system/bin/sh ]; then return "$status"; fi
+  /system/bin/sh "$PKG_BIN" "$@"
+}
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; unset PAIRING_CODE' EXIT
 
@@ -17,8 +24,8 @@ fail(){ printf 'Yevqo installer: %s\n' "$*" >&2; exit 1; }
 command -v pkg >/dev/null 2>&1 || fail "Open this command inside Termux."
 
 printf '==> Installing required Termux packages\n'
-pkg update -y
-pkg install -y curl jq coreutils php git termux-services
+termux_pkg update -y
+termux_pkg install -y curl jq coreutils php git termux-services
 if [ ! -w /sdcard ] && command -v termux-setup-storage >/dev/null 2>&1; then
   printf '==> Requesting Android shared-storage permission\\n'
   termux-setup-storage || true
