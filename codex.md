@@ -727,3 +727,12 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Strengthened Go and shell regression tests with Bash-only syntax and argument-preservation assertions.
 - Cloudflare Agent connector-start failures now return HTTP 502, matching Agent install failures; troubleshooting docs updated.
 - Validation still required: full Go tests, shell CI, Android ARM64 package build, and physical Termux test. No production service or package was changed.
+
+
+## 2026-11-29 — Public docs and installer decoupled from source repository
+
+- The public website repository `NexLab-ceo/yevqo-website` is the canonical host for end-user HTML documentation and `install.sh`; user commands must not fetch scripts from `raw.githubusercontent.com/NexLab-ceo/Yevqo`, because the source repository may become private.
+- Changed the device-pairing command generator to use `https://yevqo.cc.cd/install.sh` while retaining the one-time pairing code as the only argument.
+- The website installer is a self-contained copy of the current standalone Agent pairing installer. It downloads the published Agent `.deb` and `latest.json` from the public Control Plane update channel, verifies SHA-256 and Debian metadata, claims the one-use pairing code, and writes credentials only to Termux private storage. It does not clone or download source from the Yevqo source repository.
+- Public documentation is being expanded in the website repository. Keep source-level docs and root `codex.md` current; user-facing links should point to `https://yevqo.cc.cd/docs/`.
+- Verify generated pairing commands, public static file availability, shell syntax and the actual public update endpoint before declaring the installer production-ready.
