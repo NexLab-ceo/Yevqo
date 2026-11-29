@@ -317,7 +317,13 @@ func androidFallbackShell() string {
 // shell and positional arguments (never interpolate project-controlled text).
 // The shell execs the target, preserving the PID and process-group semantics.
 func startCommandWithFallback(cmd *exec.Cmd, fallbackShell string) (*exec.Cmd, error) {
-	if err := cmd.Start(); err == nil {
+	return startCommandWithFallbackUsing(cmd, fallbackShell, func(candidate *exec.Cmd) error {
+		return candidate.Start()
+	})
+}
+
+func startCommandWithFallbackUsing(cmd *exec.Cmd, fallbackShell string, start func(*exec.Cmd) error) (*exec.Cmd, error) {
+	if err := start(cmd); err == nil {
 		return cmd, nil
 	} else if !errors.Is(err, syscall.EACCES) || fallbackShell == "" {
 		return nil, err
@@ -337,8 +343,8 @@ func startCommandWithFallback(cmd *exec.Cmd, fallbackShell string) (*exec.Cmd, e
 		fallback.Stderr = cmd.Stderr
 		fallback.SysProcAttr = cmd.SysProcAttr
 		fallback.ExtraFiles = cmd.ExtraFiles
-		if err := fallback.Start(); err != nil {
-			return nil, fmt.Errorf("direct execution denied: %v; Android shell fallback failed: %w", err, err)
+		if fallbackErr := fallback.Start(); fallbackErr != nil {
+			return nil, fmt.Errorf("direct execution denied: %v; Android shell fallback failed: %w", err, fallbackErr)
 		}
 		return fallback, nil
 	}
