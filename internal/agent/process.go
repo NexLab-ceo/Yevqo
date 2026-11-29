@@ -423,6 +423,17 @@ func startCommandWithFallbackFactory(cmd *exec.Cmd, fallbackShell string, comman
 		fallback.SysProcAttr = cmd.SysProcAttr
 		fallback.ExtraFiles = cmd.ExtraFiles
 		fallback.WaitDelay = cmd.WaitDelay
+		if cmd.Cancel != nil {
+			fallback.Cancel = func() error {
+				if fallback.Process == nil || !isAlive(fallback.Process.Pid) {
+					return os.ErrProcessDone
+				}
+				if cmd.SysProcAttr != nil && cmd.SysProcAttr.Setpgid {
+					return killProcessGroup(fallback.Process.Pid, fallback.Process.Pid)
+				}
+				return fallback.Process.Kill()
+			}
+		}
 		if fallbackErr := start(fallback); fallbackErr != nil {
 			return nil, fmt.Errorf("direct execution denied: %v; Android shell fallback failed: %w", err, fallbackErr)
 		}
