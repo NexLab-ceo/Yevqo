@@ -23,6 +23,19 @@ INSERT INTO sample(value) VALUES ("x;y"); -- trailing comment
 	}
 }
 
+func TestSplitSQLHandlesEscapedQuotesBackticksAndHashComments(t *testing.T) {
+	script := "INSERT INTO t VALUES ('it\\'s; safe'); INSERT INTO t VALUES ('it''s; safe'); SELECT `semi;colon`; # ignored; comment\nSELECT 4;"
+	got := splitSQL(script)
+	if len(got) != 4 {
+		t.Fatalf("splitSQL returned %d statements, want 4: %#v", len(got), got)
+	}
+	for i, want := range []string{"it\\'s; safe", "it''s; safe", "`semi;colon`", "SELECT 4"} {
+		if !strings.Contains(got[i], want) {
+			t.Errorf("statement %d lost quoted content %q: %q", i+1, want, got[i])
+		}
+	}
+}
+
 func TestCoreMigrationIsAdditive(t *testing.T) {
 	path := filepath.Join("..", "..", "migrations", "000_core.sql")
 	content, err := os.ReadFile(path)
