@@ -45,7 +45,7 @@ A failed Agent-side install is now returned as HTTP 502 (the upstream device ope
 2. Search by the diagnostic/request ID returned by the UI.
 3. If the message contains `fork/exec .../pkg: permission denied`, follow the Termux `pkg` section above and update the Agent first.
 4. If the package installs but `cloudflared` is not found, verify the Termux package and PATH in the Agent service environment.
-5. If installation succeeds but Tunnel creation fails, separate the stages: Tunnel token validity, connector startup, edge connection, ingress configuration, DNS record and local origin health.
+5. If installation succeeds but Tunnel creation fails, separate the stages: Tunnel token validity, connector startup, edge connection, ingress configuration, DNS record and local origin health. If Agent reports that a Tunnel is already running outside its current process state, an old detached connector survived an Agent restart; stop the existing Tunnel before creating another.
 
 Never paste a Cloudflare API token, OAuth secret, refresh token or Tunnel token into chat or logs.
 
