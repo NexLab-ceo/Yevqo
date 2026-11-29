@@ -54,7 +54,7 @@ func commandVersion(binary string, args ...string) packageInfo {
   out, err = runGitCommand(context.Background(), "", os.Environ(), args...)
  } else {
   command := exec.Command(path,args...)
-  out, err = command.CombinedOutput()
+  out, err = runCommandCombinedOutputWithFallback(context.Background(), command)
  }
  version := strings.TrimSpace(string(out))
  if len(version)>240 { version=version[:240] }
@@ -119,7 +119,7 @@ func readAgentLogs(dataRoot string) string {
  prefix:=os.Getenv("PREFIX");if prefix==""{prefix="/data/data/com.termux/files/usr"}
  service:="yevqo";if _,err:=os.Stat(prefix+"/var/service/yevqo");err!=nil{service="yevqo-agent"}
  binary,err:=exec.LookPath("svlogtail");if err!=nil{return "svlogtail недоступен в PATH"}
- out,err:=exec.Command(binary,service).CombinedOutput();text:=strings.TrimSpace(string(out));if len(text)>24000{text=text[len(text)-24000:]};if err!=nil&&text==""{return "Логи сервиса пока недоступны"};return text
+ out,err:=runCommandCombinedOutputWithFallback(context.Background(),exec.Command(binary,service));text:=strings.TrimSpace(string(out));if len(text)>24000{text=text[len(text)-24000:]};if err!=nil&&text==""{return "Логи сервиса пока недоступны"};return text
 }
 
 func collectDeviceDiagnostics(dataRoot string) deviceDiagnostics {
