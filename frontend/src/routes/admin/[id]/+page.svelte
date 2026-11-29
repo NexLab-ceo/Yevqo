@@ -16,6 +16,7 @@
     let showConfirm = false;
     let confirmAction = 'block'; // 'block' | 'unblock'
     let busy = false;
+    let isReadOnlyAdmin = false;
     let adminError = null;
     function reportAdminError(title, res) {
         adminError = { title, message: res?.cause || res?.error || 'Причина не классифицирована сервером.', operation: res?.operation || '', status: res?.status ?? null, code: res?.code || '', requestId: res?.requestId || '', networkError: res?.networkError || '' };
@@ -29,6 +30,7 @@
             goto('/overview');
             return;
         }
+        isReadOnlyAdmin = session.data.user.admin_role === 'auditor';
         await loadUser();
         loading = false;
     });
@@ -114,6 +116,7 @@
             <p class="page-desc">{user.email} · ID {user.id}</p>
         </div>
         <div class="header-actions">
+            {#if !isReadOnlyAdmin}
             {#if !user.is_admin && user.status !== 'blocked'}
                 {#each ['free','pro','advanced'] as plan}
                     {#if user.status !== plan}
@@ -129,6 +132,7 @@
                 <Button variant="danger" size="sm" on:click={() => askBlock('block')} disabled={busy}>
                     Заблокировать
                 </Button>
+            {/if}
             {/if}
         </div>
     </div>
