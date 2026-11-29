@@ -23,12 +23,7 @@
     let userStatusFilter = 'all';
     let backupBusy = false;
     let backupResult = null;
-    $: filteredUsers = users.filter(user => {
-        const q = userSearch.trim().toLowerCase();
-        const matchesQuery = !q || [user.username, user.email, String(user.id)].some(value => String(value || '').toLowerCase().includes(q));
-        const matchesStatus = userStatusFilter === 'all' || user.status === userStatusFilter;
-        return matchesQuery && matchesStatus;
-    });
+    $: filteredUsers = users;
     let activeTab = 'overview';
     let agentPackage = null;
     let agentPackageLoading = false;
@@ -60,7 +55,7 @@
     async function loadAll() {
         const [statsRes, usersRes] = await Promise.all([
             adminStats(),
-            adminListUsers(page),
+            adminListUsers(page, userSearch, userStatusFilter),
         ]);
 
         if (statsRes.ok) {
@@ -172,6 +167,13 @@
 
     function openUser(user) {
         goto(`/admin/${user.id}`);
+    }
+
+    async function applyUserFilters() {
+        page = 1;
+        loading = true;
+        await loadAll();
+        loading = false;
     }
 
     async function changePage(delta) {
@@ -437,11 +439,11 @@
         <span class="section-count">показано: {filteredUsers.length} · всего: {total}</span>
     </div>
     <div class="user-toolbar">
-        <input aria-label="Поиск пользователей" bind:value={userSearch} placeholder="Поиск на странице: имя, email или ID…" />
+        <input aria-label="Поиск пользователей" bind:value={userSearch} placeholder="Поиск по всем аккаунтам: имя, email или ID…" />
         <select aria-label="Фильтр по статусу" bind:value={userStatusFilter}>
             <option value="all">Все аккаунты</option><option value="free">Free</option><option value="pro">Pro</option><option value="advanced">Advanced</option><option value="commercial">Коммерческие</option><option value="blocked">Заблокированные</option>
         </select>
-        <Button size="sm" variant="default" on:click={() => { userSearch = ''; userStatusFilter = 'all'; }}>Сбросить</Button>
+        <Button size="sm" on:click={applyUserFilters}>Применить</Button><Button size="sm" variant="default" on:click={() => { userSearch = ''; userStatusFilter = 'all'; applyUserFilters(); }}>Сбросить</Button>
     </div>
 
     {#if filteredUsers.length === 0}
