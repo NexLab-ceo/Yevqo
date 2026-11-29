@@ -749,3 +749,9 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - `.github/workflows/build.yml` is reusable via `workflow_call` and can also be started manually. It does not run on ordinary pushes or version-tag pushes. This prevents every small commit from consuming another Android package build.
 - The general CI workflow remains responsible for ordinary push validation. Package builds should be started only when explicitly needed from Actions → Test Build / Build Yevqo.
 - The previous push trigger on Test Build caused an expensive package build for every commit. Earlier red package workflow entries had no jobs exposed by the Actions jobs endpoint; inspect run-level annotations/logs if investigating historical runs. Do not treat those red package runs as Go/frontend test failures: separate Pull request checks runs were green for the same commits.
+
+
+## Build workflow cleanup — 2026-11-29
+
+- `.github/workflows/build.yml` is the single Android DEB build workflow and is manual-only (`workflow_dispatch`). It is not triggered by pushes, tags, or reusable workflow calls.
+- Removed the redundant `.github/workflows/Gg.yml` wrapper. Ordinary source validation remains in `.github/workflows/ci.yml`.
