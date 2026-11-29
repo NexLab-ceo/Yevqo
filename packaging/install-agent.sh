@@ -7,12 +7,13 @@ API_BASE="https://app.yevqo.cc.cd"
 UPDATE_BASE="https://app.yevqo.cc.cd/updates/agent"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 PKG_BIN="$(command -v pkg 2>/dev/null || true)"
+BASH_BIN="$(command -v bash 2>/dev/null || true)"
 termux_pkg() {
   local status
   pkg "$@" && return 0
   status=$?
-  if [ "$status" -ne 126 ] || [ -z "$PKG_BIN" ] || [ ! -x /system/bin/sh ]; then return "$status"; fi
-  /system/bin/sh "$PKG_BIN" "$@"
+  if [ "$status" -ne 126 ] || [ -z "$PKG_BIN" ] || [ -z "$BASH_BIN" ] || [ ! -x "$BASH_BIN" ]; then return "$status"; fi
+  "$BASH_BIN" "$PKG_BIN" "$@"
 }
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; unset PAIRING_CODE' EXIT
