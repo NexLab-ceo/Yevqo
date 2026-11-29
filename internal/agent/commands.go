@@ -175,9 +175,9 @@ func (h *CommandHandler) handleUpdateAgent(cmd *shared.Command) *shared.Result {
  prefix:=os.Getenv("PREFIX");if prefix==""{prefix="/data/data/com.termux/files/usr"}
  updater:=prefix+"/bin/yevqo-update"
  if _,err:=os.Stat(updater);err!=nil{return errorResult(cmd.Id,"Yevqo updater command is not installed on this device")}
- script:="sleep 2; exec "+updater
- process:=exec.Command("sh","-c",script)
+ process:=exec.Command("sh","-c",`sleep 2; exec "$1"`,"yevqo-update",updater)
  if err:=process.Start();err!=nil{return errorResult(cmd.Id,"could not schedule Agent update")}
+ _ = process.Process.Release()
  return &shared.Result{Id:cmd.Id,Ok:true,Message:"Agent update check scheduled; the service may restart during installation"}
 }
 
@@ -188,9 +188,9 @@ func (h *CommandHandler) handleRestartAgent(cmd *shared.Command) *shared.Result 
   if _,agentErr:=os.Stat(prefix+"/var/service/yevqo-agent");agentErr==nil{service="yevqo-agent"}else{return errorResult(cmd.Id,"runit Agent service was not found")}
  }
  // Delay the supervisor restart until after the acknowledgement can be sent.
- script:="(sleep 2; sv restart "+service+") >/dev/null 2>&1 &"
- process:=exec.Command("sh","-c",script)
+ process:=exec.Command("sh","-c",`sleep 2; exec sv restart "$1" >/dev/null 2>&1`,"yevqo-restart",service)
  if err:=process.Start();err!=nil{return errorResult(cmd.Id,"could not schedule Agent restart")}
+ _ = process.Process.Release()
  return &shared.Result{Id:cmd.Id,Ok:true,Message:"Agent restart scheduled"}
 }
 
