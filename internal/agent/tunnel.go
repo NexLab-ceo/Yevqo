@@ -83,8 +83,10 @@ func (m *TunnelManager) StartTunnel(siteID string, port int, tunnelToken, hostna
 	if t, ok := m.tunnels[siteID]; ok && isAlive(t.PID) {
 		return t.PID, fmt.Errorf("tunnel for %s is already running (pid %d)", siteID, t.PID)
 	}
-	if pid := findTunnelPID(siteID); pid > 0 && isAlive(pid) {
-		return pid, fmt.Errorf("tunnel for %s is already running outside the current Agent process state (pid %d); stop it before creating another", siteID, pid)
+	for _, pid := range findTunnelPIDs(siteID) {
+		if isAlive(pid) {
+			return pid, fmt.Errorf("tunnel for %s is already running outside the current Agent process state (pid %d); stop it before creating another", siteID, pid)
+		}
 	}
 
 	// Папка для конфигов cloudflared.
