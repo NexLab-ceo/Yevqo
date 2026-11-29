@@ -5,7 +5,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/pkg" <<'PKG'
-#!/definitely/missing/termux/interpreter
+#/bin/sh
 printf '<%s>\n' "$@"
 PKG
 chmod 700 "$TMP/bin/pkg"
@@ -14,6 +14,7 @@ export PATH
 source "$ROOT/scripts/termux-pkg.sh"
 TERMUX_PKG_BIN="$TMP/bin/pkg"
 TERMUX_SYSTEM_SHELL="$(command -v sh)"
+pkg() { return 126; }
 export TERMUX_PKG_BIN TERMUX_SYSTEM_SHELL
 output="$(termux_pkg install cloudflared -y)"
 for expected in '<install>' '<cloudflared>' '<-y>'; do
