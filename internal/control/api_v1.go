@@ -20,7 +20,7 @@ func apiKeyDigest(token string) string {
 
 func (s *Server) canUseProFeatures(ctx context.Context, user *shared.User) (bool, error) {
 	if user == nil { return false, nil }
-	if user.Username == s.adminUsername { return true, nil }
+	if s.isPlatformAdmin(ctx, user.ID, user.Username) { return true, nil }
 	var enabled bool
 	err := s.db.conn.QueryRowContext(ctx, `SELECT api_enabled FROM subscription_plans WHERE code=?`, user.Status).Scan(&enabled)
 	if err == sql.ErrNoRows { return false, nil }
@@ -94,7 +94,7 @@ func (s *Server) requireProAPI(next http.HandlerFunc) http.HandlerFunc {
 		token:=strings.TrimSpace(strings.TrimPrefix(header,"Bearer "))
 		if len(token)<40 || len(token)>128 { apiError(w,shared.ErrUnauthorized("invalid API key")); return }
 		var userID,keyID int64
-		err:=s.db.conn.QueryRowContext(r.Context(),`SELECT k.id,k.user_id FROM api_keys k JOIN users u ON u.id=k.user_id LEFT JOIN subscription_plans p ON p.code=u.status WHERE k.key_hash=? AND k.revoked_at IS NULL AND u.status<>'blocked' AND (COALESCE(p.api_enabled,0)=1 OR u.username=?)`,apiKeyDigest(token),s.adminUsername).Scan(&keyID,&userID)
+		err:=s.db.conn.QueryRowContext(r.Context(),`SELECT k.id,k.user_id FROM api_keys k JOIN users u ON u.id=k.user_id LEFT JOIN subscription_plans p ON p.code=u.status WHERE k.key_hash=? AND k.revoked_at IS NULL AND u.status<>'blocked' AND (COALESCE(p.api_enabled,0)=1 OR u.username=? OR EXISTS(SELECT 1 FROM platform_admins pa WHERE pa.user_id=u.id))`,apiKeyDigest(token),s.adminUsername).Scan(&keyID,&userID)
 		if err!=nil { apiError(w,shared.ErrUnauthorized("invalid or inactive API key")); return }
 		user,err:=s.db.GetUserByID(r.Context(),userID)
 		if err!=nil { apiError(w,shared.ErrUnauthorized("API account unavailable")); return }
