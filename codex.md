@@ -741,3 +741,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - 2026-11-29 — Root README and operations guide now direct end users to the independent public website docs and `https://yevqo.cc.cd/install.sh`. The standalone Agent path documents the one-command pairing flow first; manual `yevqo-setup` is retained as a fallback. The website repository contains a feature reference plus dedicated guides for workspace/projects, applications, devices, build/deploy, domains, databases/backups, integrations, operations/admin and API/CLI. Website deployment and public URL smoke tests are still required.
 
 - 2026-11-29 — Добавлена защита от возврата приватно-зависимого pairing URL: build workflow проверяет, что команда Devices → Connect указывает на `https://yevqo.cc.cd/install.sh` и не использует raw URL исходного репозитория. В публичном сайте CI проверяет Bash-синтаксис `install.sh`, наличие обязательных шагов проверки пакета/claim и отсутствие загрузки исходников из Yevqo source repo.
+
+
+## CI trigger policy — 2026-11-29
+
+- Android DEB packaging is manual only. `.github/workflows/Gg.yml` is triggered only by `workflow_dispatch` and calls the reusable package workflow.
+- `.github/workflows/build.yml` is reusable via `workflow_call` and can also be started manually. It does not run on ordinary pushes or version-tag pushes. This prevents every small commit from consuming another Android package build.
+- The general CI workflow remains responsible for ordinary push validation. Package builds should be started only when explicitly needed from Actions → Test Build / Build Yevqo.
+- The previous push trigger on Test Build caused an expensive package build for every commit. Earlier red package workflow entries had no jobs exposed by the Actions jobs endpoint; inspect run-level annotations/logs if investigating historical runs. Do not treat those red package runs as Go/frontend test failures: separate Pull request checks runs were green for the same commits.
