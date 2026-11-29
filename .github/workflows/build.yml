@@ -2,8 +2,7 @@ name: Build Yevqo
 
 run-name: Yevqo build #${{ github.run_number }}
 
-on:
-  workflow_dispatch:
+on: [workflow_dispatch]
 
 jobs:
   build:
