@@ -16,6 +16,8 @@ This directory contains the operational, architectural, API, security and develo
 
 ## Feature guides
 
+- [Platform administration](admin-guide.md)
+- [Managed databases](database-guide.md)
 - [Project workspaces and environments](project-workspaces.md)
 - [GitHub App and automatic deployments](github-app.md)
 - [Cloudflare Tunnel and public routing](cloudflare-tunnel.md)
