@@ -9,22 +9,22 @@ The additive migration `035_subscription_catalog.sql` seeds the following defaul
 | Plan | Default price | Android Agent limit | REST API |
 |---|---:|---:|---|
 | Free | €0/month | 1 | Disabled |
-| Pro | €5.99/month | Unlimited | Enabled |
+| Pro | Free during development (temporarily €0/month) | Unlimited | Enabled |
 | Advanced | €10.99/month | Unlimited | Enabled |
 
-The catalog is stored in `subscription_plans`. Administrators can edit monthly EUR prices, Android Agent limits and REST API access from Admin → Subscriptions. Use `-1` for an unlimited Agent allowance. Free remains €0. Changes affect new Agent registrations and API authorization immediately; they do not automatically change account assignments or disconnect devices already registered above a newly lowered limit.
+The catalog is stored in `subscription_plans` and is the single source of truth for the Admin UI, public profile and server-side entitlement checks. Administrators can edit monthly EUR prices, Android Agent limits and REST API access from Admin → Subscriptions. Use `-1` for an unlimited Agent allowance. Free remains €0. Pro is temporarily €0 during development and any Free account can activate it from Profile; the server checks the catalog price inside a transaction, so free activation stops immediately when Pro's price is changed above zero. Once Pro has a non-zero price, self-service activation is disabled and checkout is available only when the separate billing server is configured. Catalog changes are returned by `GET /api/subscriptions` and affect new Agent registrations and API authorization immediately; they do not automatically change existing account assignments or disconnect devices already registered above a newly lowered limit.
 
 ## Device resource policy
 
 CPU and RAM on a user's own connected device are **not subscription quotas**. Yevqo must not impose CPU/RAM caps on devices that belong to users, nor reserve or throttle their hardware based on the user's plan. The device owner remains in control of how the device's resources are used. Yevqo may display reported CPU/RAM usage and provide informational high-load or low-memory warnings; monitoring must not silently turn into resource enforcement. Any future per-project process limits are optional, explicitly configured by that device's owner, and only available where the operating system/runtime can enforce them safely. Resource isolation and quotas on a separately provisioned Linux executor are a distinct feature and must be controlled by that executor's owner, not inferred from an Android user's subscription.
 
-The public profile reads the same catalog from `GET /api/subscriptions`, so displayed prices and current Agent/API entitlements stay aligned with the server. Agent limits are enforced during device registration. REST API access is checked when managing API keys and for every Bearer API request. Disabling API access for a plan revokes active keys belonging to accounts on that plan.
+The public profile reads the full public catalog (`name`, `price_cents`, `currency`, `billing_period`, `max_agents`, `api_enabled`, and `sort_order`) from `GET /api/subscriptions`; the Admin page reads and writes the same catalog. The backend remains authoritative: the browser never supplies a price or entitlement to activation/checkout, Agent pairing reads the plan's current `max_agents`, and API-key/Bearer access reads the plan's current `api_enabled` value. Agent limits are enforced during device registration. REST API access is checked when managing API keys and for every Bearer API request. Disabling API access for a plan revokes active keys belonging to accounts on that plan.
 
 Advanced currently inherits the same implemented API/device entitlements as Pro by default. Agent Network, expanded analytics, automation, security capabilities and additional resource limits remain planned; do not advertise them as active until implemented and verified.
 
 ## Account assignment
 
-Until billing is integrated, an administrator assigns Free, Pro or Advanced manually from Admin → Users → user details. The primary administrator retains unlimited access. Blocked accounts remain blocked regardless of plan assignment.
+During development, a user can activate the zero-priced Pro plan directly from Profile. Other plan assignments remain administrator-managed from Admin → Users → user details. The primary administrator retains unlimited access. Blocked accounts remain blocked regardless of plan assignment.
 
 ## External billing architecture
 
