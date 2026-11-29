@@ -60,7 +60,7 @@ func (s *Server) handleAdminSubscriptions(w http.ResponseWriter, r *http.Request
 			seen[p.Code]=true
 			if p.PriceCents<0 || p.PriceCents>99999999 { apiError(w,shared.ErrBadRequest(p.Code+": price must be between 0 and 999999.99 EUR")); return }
 			if p.Code=="free" && p.PriceCents!=0 { apiError(w,shared.ErrBadRequest("Free plan price must remain 0 EUR")); return }
-			if p.MaxAgents < -1 || p.MaxAgents==0 || p.MaxAgents>10000 { apiError(w,shared.ErrBadRequest(p.Code+": Agent limit must be -1 (unlimited) or between 1 and 10000")); return }
+			p.MaxAgents = -1 // Device count is unlimited on every plan.
 		}
 		if !seen["free"] || !seen["pro"] || !seen["advanced"] { apiError(w,shared.ErrBadRequest("Free, Pro and Advanced plans are all required")); return }
 		sort.Slice(in.Plans,func(i,j int)bool{return in.Plans[i].Code<in.Plans[j].Code})
