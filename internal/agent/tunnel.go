@@ -122,10 +122,13 @@ func (m *TunnelManager) StartTunnel(siteID string, port int, tunnelToken, hostna
 	cmd.SysProcAttr = procAttr()
 
 	// Запускаем.
-	if err := cmd.Start(); err != nil {
-		logFile.Close()
-		return 0, fmt.Errorf("start cloudflared: %w", err)
+	started, startErr := startCommandWithFallback(cmd, androidFallbackShell())
+	if startErr != nil {
+		_ = logFile.Close()
+		_ = os.Remove(tokenPath)
+		return 0, fmt.Errorf("start cloudflared: %w", startErr)
 	}
+	cmd = started
 
 	// Родительский процесс закрывает свой дескриптор; дочерний сохраняет stdout/stderr.
 	_ = logFile.Close()
@@ -349,9 +352,13 @@ func CheckCloudflared() (bool, string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	cmd := exec.CommandContext(ctx, "cloudflared", "--version")
-	if err := cmd.Run(); err != nil {
-		return false, "cloudflared not found (install it first)"
+	cmd := exec.Command("cloudflared", "--version")
+	started, err := startCommandWithFallback(cmd, androidFallbackShell())
+	if err != nil {
+		return false, "cloudflared not found or cannot be executed (install it first)"
+	}
+	if err := started.Wait(); err != nil {
+		return false, "cloudflared is installed but could not run --version"
 	}
 	return true, "ok"
 }
