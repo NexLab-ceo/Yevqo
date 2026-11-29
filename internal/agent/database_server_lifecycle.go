@@ -41,7 +41,7 @@ func managePostgresServer(req shared.DatabaseServerAction, action string) error 
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Second)
 	defer cancel()
 	statusCmd := exec.CommandContext(ctx, pgctl, "-D", dataDir, "status")
-	statusOutput, statusErr := statusCmd.CombinedOutput()
+	statusOutput, statusErr := runCommandCombinedOutputWithFallback(ctx, statusCmd)
 	running := statusErr == nil
 	if statusErr != nil && !strings.Contains(strings.ToLower(string(statusOutput)), "no server running") {
 		if ctx.Err() != nil {
@@ -63,7 +63,7 @@ func managePostgresServer(req shared.DatabaseServerAction, action string) error 
 		args = []string{"-D", dataDir, "-m", "fast", "-w", "-t", "90", "stop"}
 	}
 	cmd := exec.CommandContext(ctx, pgctl, args...)
-	output, err := cmd.CombinedOutput()
+	output, err := runCommandCombinedOutputWithFallback(ctx, cmd)
 	if err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("PostgreSQL %s operation timed out", action)
