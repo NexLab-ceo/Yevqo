@@ -707,3 +707,12 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-29 — Добавлен существующий подробный Build Engine guide в основной индекс и README: автоматическое определение стеков, strict yevqo.yml subset, custom argv команды, cache/artifact/healthcheck/resource/deploy settings, ограничения Android и Git release deployment теперь доступны из единой точки документации.
+
+
+## 2026-11-29 — Cloudflare Agent-start status correction
+
+- Re-audited the Cloudflare Tunnel create handler after the Termux `pkg` EACCES fallback work.
+- Found a remaining status-classification bug: when the Agent successfully installs `cloudflared` but cannot start/register the connector, the Control Plane returned HTTP 400 even though the failure is from the upstream Agent operation.
+- Changed the Agent connector-start failure response to HTTP 502, matching the install-failure path. Request validation, ownership, missing credentials, and other client preconditions remain HTTP 400/403/404/409 as appropriate.
+- Updated the troubleshooting handbook to cover both Agent-side installation and connector-start failures.
+- Validation still required: latest main-push Actions run, Android/Termux package install, real `pkg install cloudflared`, and live Cloudflare Tunnel creation. No production service or package was changed by this source edit.
