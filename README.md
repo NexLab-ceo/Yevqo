@@ -12,6 +12,7 @@ The `main` branch is the active Yevqo implementation. The all-in-one package kee
 - [HTTP API и Agent WebSocket](docs/control-plane-api.md)
 - [Администрирование платформы](docs/admin-guide.md)
 - [Управление базами данных](docs/database-guide.md)
+- [Build Engine, yevqo.yml и деплой](docs/build-engine.md)
 - [Разработка, тесты и CI](docs/development.md)
 
 ## Архитектура размещения
