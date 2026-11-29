@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"io"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 )
@@ -33,6 +34,7 @@ type Tunnel struct {
 // TunnelManager — менеджер туннелей.
 type TunnelManager struct {
 	DataRoot string
+	mu       sync.RWMutex
 	tunnels  map[string]*Tunnel // key = siteID
 }
 
@@ -62,6 +64,8 @@ func NewTunnelManager(dataRoot string) *TunnelManager {
 //   - tunnelToken:   токен Cloudflare Tunnel (из панели Cloudflare)
 //   - hostname:      публичный домен (например, "blog.user1.com")
 func (m *TunnelManager) StartTunnel(siteID string, port int, tunnelToken, hostname string) (int, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if !validTunnelSiteID(siteID) { return 0, errors.New("invalid site id") }
 	if port < 1024 || port > 65535 { return 0, errors.New("invalid site port") }
 	if strings.TrimSpace(tunnelToken) == "" { return 0, errors.New("Cloudflare Tunnel token is required") }
@@ -242,6 +246,8 @@ func redactTunnelLogLine(line string) string {
 
 // StopTunnel останавливает туннель сайта.
 func (m *TunnelManager) StopTunnel(siteID string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	if !validTunnelSiteID(siteID) { return errors.New("invalid site id") }
 	t, ok := m.tunnels[siteID]
 	if !ok {
@@ -270,12 +276,16 @@ func (m *TunnelManager) StopTunnel(siteID string) error {
 
 // IsRunning проверяет, запущен ли туннель для сайта.
 func (m *TunnelManager) IsRunning(siteID string) bool {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 	t, ok := m.tunnels[siteID]
 	return ok && isAlive(t.PID)
 }
 
 // ListRunning — все активные туннели.
 func (m *TunnelManager) ListRunning() []*Tunnel {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
 	out := make([]*Tunnel, 0, len(m.tunnels))
 	for _, t := range m.tunnels {
 		if isAlive(t.PID) {
