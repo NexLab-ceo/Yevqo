@@ -8,8 +8,8 @@
  let currentPassword='',newPassword='',confirmPassword='',passwordBusy=false;
  let apiKeys=[],apiKeysLoaded=false,apiKeyName='Personal integration',apiKeyBusy=false,apiKeyOnce='';
  let subscriptionPlans=[];
- let currentSubscription=null, billingBusy='', billingConfigured=false;
- onMount(async()=>{const result=await listPublicSubscriptionPlans();if(result.ok)subscriptionPlans=result.data?.plans||[];else notify(result.error||'Не удалось загрузить тарифы','error');const current=await getCurrentSubscription();if(current.ok)currentSubscription=current.data?.subscription||null;});
+ let currentSubscription=null, billingBusy='', billingEnabled=false;
+ onMount(async()=>{const result=await listPublicSubscriptionPlans();if(result.ok){subscriptionPlans=result.data?.plans||[];billingEnabled=!!result.data?.billing?.enabled;}else notify(result.error||'Не удалось загрузить тарифы','error');const current=await getCurrentSubscription();if(current.ok)currentSubscription=current.data?.subscription||null;});
  $: currentPlan=$user?subscriptionPlans.find(plan=>plan.code===$user.status):null;
  $: canUseAPI=$user && ($user.is_admin || !!currentPlan?.api_enabled);
  $: if(canUseAPI && !apiKeysLoaded) loadAPIKeys();
@@ -57,7 +57,7 @@
      <li>Основные возможности проектов и деплоя</li>
     </ul>
     {#if plan.code==='advanced'}<span class="plan-note">Дополнительные возможности Advanced включаются по мере готовности модулей</span>{/if}
-    {#if plan.code!=='free' && $user.status!==plan.code && !$user.is_admin}<Button variant="primary" loading={billingBusy===plan.code} disabled={!!billingBusy} on:click={()=>startCheckout(plan.code)}>Перейти на {plan.name}</Button>{/if}
+    {#if billingEnabled && plan.code!=='free' && $user.status!==plan.code && !$user.is_admin}<Button variant="primary" loading={billingBusy===plan.code} disabled={!!billingBusy} on:click={()=>startCheckout(plan.code)}>Перейти на {plan.name}</Button>{/if}
    </article>
   {/each}
  </div>
@@ -65,7 +65,7 @@
  <p>Загрузка актуальных тарифов…</p>
  {/if}
  {#if currentSubscription && !$user.is_admin}<div class="billing-controls"><div><strong>Статус подписки: {currentSubscription.status}</strong><small>{currentSubscription.current_period_end?'Оплачено до '+new Date(currentSubscription.current_period_end).toLocaleDateString():'Период оплаты не указан'}{currentSubscription.cancel_at_period_end?' · отмена в конце периода':''}</small></div><Button loading={billingBusy==='portal'} disabled={!!billingBusy} on:click={openBillingPortal}>Управлять подпиской</Button></div>{/if}
- <p class="billing-note">Оплата и платёжные данные обрабатываются отдельным платёжным сервером. Yevqo получает только подтверждённые события подписки; тариф включается после подтверждения сервером оплаты.</p>
+ <p class="billing-note">{billingEnabled?'Оплата обрабатывается отдельным платёжным сервером. Yevqo получает только подтверждённые события подписки; тариф включается после подтверждения оплаты.':'Самостоятельная оплата пока не настроена. Платёжный сервер ещё не подключён; сейчас тариф назначается администратором Yevqo.'}</p>
 </section>
 {#if canUseAPI}
 <section class="panel"><h2>Yevqo Pro REST API</h2><p>Управляйте проектами, устройствами, приложениями, базами данных, резервными копиями, доменами, мониторингом и журналами через HTTPS API. Ключи имеют полный доступ в рамках прав вашего аккаунта.</p><label>Название ключа</label><div class="copy-row"><input bind:value={apiKeyName} maxlength="64" placeholder="CI / Personal integration"/><Button variant="primary" loading={apiKeyBusy} on:click={addAPIKey}>Создать API key</Button></div>{#if apiKeyOnce}<label>Новый ключ — отображается один раз</label><div class="copy-row"><input readonly value={apiKeyOnce}/><Button on:click={()=>copy(apiKeyOnce)}>Копировать</Button></div><small class="token-warning">Сохраните ключ сейчас. В базе хранится только его SHA-256 хеш.</small>{/if}<div class="api-key-list">{#each apiKeys as key}<div class="api-key-row"><div><strong>{key.name}</strong><small>{key.prefix}… · создан {new Date(key.created_at).toLocaleDateString()}</small></div><Button variant="danger" on:click={()=>removeAPIKey(key.id)}>Отозвать</Button></div>{/each}{#if apiKeysLoaded && apiKeys.length===0}<small>Активных ключей пока нет.</small>{/if}</div><p class="api-example">Authorization: Bearer YOUR_API_KEY<br/>GET /v1/projects</p></section>
