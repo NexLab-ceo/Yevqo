@@ -24,7 +24,7 @@ func testPostgresConnection(req shared.TestDatabaseConnection) error {
 	for _,entry:=range os.Environ(){if !strings.HasPrefix(entry,"PGPASSWORD=")&&!strings.HasPrefix(entry,"PGSSLMODE=")&&!strings.HasPrefix(entry,"PGCONNECT_TIMEOUT="){env=append(env,entry)}}
 	cmd.Env=append(env,"PGPASSWORD="+req.Password,"PGSSLMODE="+req.SSLMode,"PGCONNECT_TIMEOUT=5")
 	var stdout,stderr bytes.Buffer;cmd.Stdout=&stdout;cmd.Stderr=&stderr
-	if err:=cmd.Run();err!=nil { if ctx.Err()!=nil{return fmt.Errorf("connection test timed out")};return fmt.Errorf("PostgreSQL connection test failed") }
+	if err:=runCommandWithFallbackContext(ctx, cmd);err!=nil { if ctx.Err()!=nil{return fmt.Errorf("connection test timed out")};return fmt.Errorf("PostgreSQL connection test failed") }
 	if strings.TrimSpace(stdout.String())!="1" { return fmt.Errorf("PostgreSQL returned an unexpected test result") }
 	return nil
 }
