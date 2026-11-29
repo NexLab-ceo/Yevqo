@@ -170,6 +170,9 @@ Before finishing every task:
 
 ### Progress history
 
+- 2026-11-29 — Tightened external billing readiness on `main`: checkout/portal are now considered configured only when the billing API origin, Yevqo public origin and both HMAC secrets validate; portal and checkout reject a missing/invalid public origin before sending redirect URLs to the external service. Added unit coverage for origin validation and HTTPS checkout redirects. Removed a duplicated device-resource policy section from subscription docs. The preceding revision `d970d9d` passed Go tests, Android ARM64 cross-compilation, frontend build and package verification; this follow-up requires a fresh full CI run. External billing server and real payment/migration/runtime tests remain outstanding.
+
+
 - 2026-11-29 — Fixed the first CI compile failure in the external billing bridge: `billing_service.go` now imports the `context` package used by its request method. The previous Test Build run `46239490424` failed at `go test ./...` solely on `undefined: context`; rerun after this commit is required to discover any subsequent failures. No production payment settings or user subscriptions were changed.
 
 
