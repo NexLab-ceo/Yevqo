@@ -4,6 +4,7 @@
 
 set -e
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+source "$(dirname "$0")/termux-pkg.sh"
 
 # Цвета.
 RED='\033[0;31m'
@@ -99,42 +100,42 @@ log "data root: $DATA_ROOT"
 # ============================================================
 log "installing dependencies..."
 
-pkg update -y >/dev/null 2>&1 || true
+termux_pkg update -y >/dev/null 2>&1 || true
 
 # Go.
 if ! command -v go >/dev/null 2>&1; then
     log "  → installing Go"
-    pkg install -y golang
+    termux_pkg install -y golang
 fi
 
 # MySQL (MariaDB).
 if ! command -v mariadb >/dev/null 2>&1 && ! command -v mysql >/dev/null 2>&1; then
     log "  → installing MariaDB"
-    pkg install -y mariadb
+    termux_pkg install -y mariadb
 fi
 
 # Git.
 if ! command -v git >/dev/null 2>&1; then
     log "  → installing Git"
-    pkg install -y git
+    termux_pkg install -y git
 fi
 
 # Tailscale.
 if ! command -v tailscale >/dev/null 2>&1; then
     log "  → installing Tailscale"
-    pkg install -y tailscale || warn "Tailscale install failed (optional)"
+    termux_pkg install -y tailscale || warn "Tailscale install failed (optional)"
 fi
 
 # termux-services.
 if ! command -v sv >/dev/null 2>&1; then
     log "  → installing termux-services"
-    pkg install -y termux-services
+    termux_pkg install -y termux-services
 fi
 
 # protoc.
 if ! command -v protoc >/dev/null 2>&1; then
     log "  → installing protobuf"
-    pkg install -y protobuf
+    termux_pkg install -y protobuf
 fi
 
 # protoc-gen-go.
