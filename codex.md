@@ -686,3 +686,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-29 — Финальный audit update: добавлен тест HTTP 502 constructor; Cloudflare tunnel-create возвращает Bad Gateway для ошибок/таймаутов установки на Agent. One-command installer теперь динамически использует latest.json, проверяет длину/допустимые символы version, точный filename, SHA-256 и Debian metadata вместо исторического hardcoded pin; updates/operations docs синхронизированы. CI дополнительно проверяет shell syntax Control Plane installer, включает shell fallback helper в all-in-one .deb и запускает regression test. Документация updates guide описывает live manifest. На момент этой записи GitHub status endpoint не показал статусов checks для main commit; полный Go/Android/frontend CI результат не подтверждён, физический Android/Termux smoke test не выполнен.
+
+
+- 2026-11-29 — Добавлены отдельные руководства для Platform Admin и managed databases: роли Owner/Admin/Auditor, пользователи, настройки провайдеров, Agent package publication, health/audit/backup; PostgreSQL и MariaDB/MySQL lifecycle, loopback-only exposure, роли/права, environment scope, TLS, backup/restore и безопасное поведение при существующих данных. Индекс docs и корневой README обновлены.
