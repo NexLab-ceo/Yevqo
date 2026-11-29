@@ -78,7 +78,7 @@ func CheckTailscale() (bool, string) {
 
 	cmd := exec.CommandContext(ctx, tailscaleCmd, "status")
 	cmd.Env = append(cmd.Environ(), "TERM=dumb")
-	if err := cmd.Run(); err != nil {
+	if err := runCommandWithFallbackContext(ctx, cmd); err != nil {
 		return false, "tailscale is not running (try: tailscale up)"
 	}
 
