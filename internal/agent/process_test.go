@@ -256,6 +256,34 @@ func TestGitRepositoryCommandScopesSafeDirectory(t *testing.T) {
  for i := range want { if cmd.Args[i+1] != want[i] { t.Fatalf("git args = %#v, want shell plus %#v", cmd.Args, want) } }
 }
 
+func TestRunGitCommandFallsBackWhenTermuxShellCannotExecute(t *testing.T) {
+	root := t.TempDir()
+	primary := filepath.Join(root, "termux-sh")
+	if err := os.WriteFile(primary, []byte("#!/bin/sh\nexit 99\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	binDir := filepath.Join(root, "bin")
+	if err := os.MkdirAll(binDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	git := filepath.Join(binDir, "git")
+	if err := os.WriteFile(git, []byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	fallback, err := exec.LookPath("sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := []string{"PATH=" + binDir}
+	output, err := runGitCommandWithShell(context.Background(), root, env, primary, fallback, "clone", "argument with spaces")
+	if err != nil {
+		t.Fatalf("expected fallback shell to run Git: %v (output %q)", err, output)
+	}
+	if got := string(output); !strings.Contains(got, "<clone>") || !strings.Contains(got, "<argument with spaces>") {
+		t.Fatalf("fallback did not preserve Git arguments: %q", got)
+	}
+}
+
 func TestGitCommandPreservesArgumentsWithoutShellInterpolation(t *testing.T) {
  args := []string{"clone", "https://example.test/a'b; touch /tmp/yevqo-pwned", "path with spaces"}
  cmd := gitCommandContext(context.Background(), args...)
