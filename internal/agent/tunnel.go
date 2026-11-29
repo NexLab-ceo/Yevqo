@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"io"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -355,7 +356,30 @@ func CheckCloudflared() (bool, string) {
 	return true, "ok"
 }
 
- 
+
+// runTermuxPackageCommand executes Termux's pkg script. If Android denies direct
+// execution of its shebang interpreter (EACCES), invoke the script through the
+// Android system shell instead. Arguments remain separate and the context still
+// enforces the installation timeout.
+func runTermuxPackageCommand(ctx context.Context, pkg string, args ...string) ([]byte, error) {
+	return runTermuxPackageCommandUsing(ctx, pkg, args, androidFallbackShell(), func(cmd *exec.Cmd) ([]byte, error) {
+		return cmd.CombinedOutput()
+	})
+}
+
+func runTermuxPackageCommandUsing(ctx context.Context, pkg string, args []string, fallbackShell string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
+	output, err := run(exec.CommandContext(ctx, pkg, args...))
+	if !errors.Is(err, syscall.EACCES) || fallbackShell == "" {
+		return output, err
+	}
+	fallbackArgs := append([]string{pkg}, args...)
+	fallbackOutput, fallbackErr := run(exec.CommandContext(ctx, fallbackShell, fallbackArgs...))
+	if fallbackErr != nil {
+		return fallbackOutput, fmt.Errorf("direct pkg execution denied: %v; Android shell fallback failed: %w", err, fallbackErr)
+	}
+	return fallbackOutput, nil
+}
+
 // InstallCloudflared downloads the official Linux release into the user's VELTRIX directory.
 // Android/Termux runs without root; the binary is installed in DataRoot/bin.
 func (m *TunnelManager) InstallCloudflared() (string, error) {
@@ -364,8 +388,7 @@ func (m *TunnelManager) InstallCloudflared() (string, error) {
   pkg, err := exec.LookPath("pkg")
   if err != nil { return "", errors.New("Termux pkg command not found") }
   ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute); defer cancel()
-  cmd := exec.CommandContext(ctx, pkg, "install", "cloudflared", "-y")
-  output, err := cmd.CombinedOutput()
+  output, err := runTermuxPackageCommand(ctx, pkg, "install", "cloudflared", "-y")
   if err != nil { return "", fmt.Errorf("install cloudflared from Termux repository: %w: %s", err, strings.TrimSpace(string(output))) }
   binary, err := exec.LookPath("cloudflared")
   if err != nil { return "", errors.New("Termux package installed but cloudflared is not available in PATH") }
