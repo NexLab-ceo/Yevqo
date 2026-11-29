@@ -10,6 +10,7 @@ import (
 	"time"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 
 	"veltrix/internal/shared"
@@ -111,7 +112,7 @@ func TestDeployRequiresExplicitProjectCodeConsent(t *testing.T) {
 func TestStartCommandFallsBackOnPermissionDenied(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "termux-php")
-	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"), 0o600); err != nil {
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	cmd := exec.Command(binary, "-S", "127.0.0.1:8123", "-t", ".")
@@ -123,7 +124,12 @@ func TestStartCommandFallsBackOnPermissionDenied(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	started, err := startCommandWithFallback(cmd, fallback)
+	attempts := 0
+	started, err := startCommandWithFallbackUsing(cmd, fallback, func(candidate *exec.Cmd) error {
+		attempts++
+		if attempts == 1 { return syscall.EACCES }
+		return candidate.Start()
+	})
 	if err != nil {
 		t.Fatalf("expected fallback shell to start runtime: %v", err)
 	}
