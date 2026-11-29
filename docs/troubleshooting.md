@@ -35,9 +35,9 @@ Git deployment subprocesses use the Termux shell with positional arguments and r
 
 ### PHP / Node / custom runtime
 
-The Agent runtime launcher has an Android shell fallback for direct process-start `EACCES`. Confirm the runtime is installed in the same Termux prefix and available in the service PATH. A successful fallback process start does not prove the application became healthy; check its logs and HTTP health check.
+The Agent runtime launcher has an Android shell fallback for direct process-start `EACCES`. The same bounded fallback is used by database initialization/lifecycle, PostgreSQL and MariaDB queries/backups/restores, scheduled tasks, build commands, device diagnostics and optional Tailscale checks. Control Plane-side MariaDB bootstrap, streamed database backup and Debian package metadata/version inspection use the matching fallback. Confirm each runtime/tool is installed in the same Termux prefix and available in the service PATH. A successful fallback process start does not prove the application became healthy; check its logs and HTTP health check.
 
-## 3. Cloudflare Tunnel installation or creation returns HTTP 400
+## 3. Cloudflare Tunnel installation or creation returns HTTP 400/502
 
 A failed Agent-side install is now returned as HTTP 502 (the upstream device operation failed); validation/precondition errors can still be HTTP 400. The Agent's command error is the useful cause.
 
