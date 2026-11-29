@@ -43,7 +43,7 @@ func installDatabaseServer(req shared.InstallDatabaseServer) (*shared.DatabaseSe
 		if len(entries)>0 { if _,e:=os.Stat(filepath.Join(dataDir,"PG_VERSION"));e==nil{return nil,fmt.Errorf("an existing PostgreSQL cluster was detected; it was not modified. Use an existing-server workflow")};return nil,fmt.Errorf("data directory is not empty; no files were changed") }
 	} else if !os.IsNotExist(err) { return nil,err }
 	if err:=os.MkdirAll(filepath.Dir(dataDir),0o700);err!=nil{return nil,fmt.Errorf("create data parent: %w",err)}
-	out,err:=exec.CommandContext(ctx,initdb,"-D",dataDir,"--auth-local=trust","--auth-host=scram-sha-256","--encoding=UTF8","--no-locale").CombinedOutput()
+	out,err:=runCommandCombinedOutputWithFallback(ctx,exec.CommandContext(ctx,initdb,"-D",dataDir,"--auth-local=trust","--auth-host=scram-sha-256","--encoding=UTF8","--no-locale"))
 	if err!=nil{return nil,fmt.Errorf("initdb failed: %s",trimOutput(string(out)))}
 	conf:=filepath.Join(dataDir,"postgresql.conf")
 	config:=map[string]string{"listen_addresses":"'127.0.0.1'","port":fmt.Sprint(req.Port),"max_connections":fmt.Sprint(req.MaxConnections),"password_encryption":"'scram-sha-256'"}
@@ -60,7 +60,7 @@ func installDatabaseServer(req shared.InstallDatabaseServer) (*shared.DatabaseSe
 	if err:=setPostgresConfig(conf,config);err!=nil{return nil,fmt.Errorf("configure PostgreSQL: %w",err)}
 	logDir:=filepath.Join(filepath.Dir(dataDir),"log");if err:=os.MkdirAll(logDir,0o700);err!=nil{return nil,err}
 	logFile:=filepath.Join(logDir,fmt.Sprintf("postgresql-%d.log",req.ServerID))
-	out,err=exec.CommandContext(ctx,pgctl,"-D",dataDir,"-l",logFile,"-w","-t","120","start").CombinedOutput()
+	out,err=runCommandCombinedOutputWithFallback(ctx,exec.CommandContext(ctx,pgctl,"-D",dataDir,"-l",logFile,"-w","-t","120","start"))
 	if err!=nil{return nil,fmt.Errorf("PostgreSQL failed to start: %s",trimOutput(string(out)))}
 	if ready,err:=exec.LookPath("pg_isready");err==nil {
 		checkCtx,cancelCheck:=context.WithTimeout(ctx,20*time.Second);defer cancelCheck()
