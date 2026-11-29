@@ -16,3 +16,10 @@ func TestAdministratorDeviceAllowanceIsUnlimited(t *testing.T) {
 	user := &User{Status: UserFree, IsAdmin: true}
 	if got := user.MaxDevicesTotal(); got < 1<<30 { t.Fatalf("administrator device allowance = %d, want unlimited", got) }
 }
+
+func TestErrBadGatewayUses502(t *testing.T) {
+	err := ErrBadGateway("Agent operation failed")
+	if err.Code != 502 || err.Message != "Agent operation failed" {
+		t.Fatalf("ErrBadGateway = %#v, want HTTP 502 with preserved message", err)
+	}
+}
