@@ -214,8 +214,11 @@ export async function setSiteWebhook(deviceId, siteId, enabled) {
 
 // === Admin ===
 
-export async function adminListUsers(page = 1) {
-    return request('GET', `/admin/api/users?page=${page}`);
+export async function adminListUsers(page = 1, query = '', status = 'all') {
+    const params = new URLSearchParams({ page: String(page) });
+    if (query.trim()) params.set('q', query.trim());
+    if (status && status !== 'all') params.set('status', status);
+    return request('GET', `/admin/api/users?${params.toString()}`);
 }
 
 export async function adminGetUser(id) {
