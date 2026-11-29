@@ -810,7 +810,7 @@ func runGitPull(path string) (string, error) {
 		return "", fmt.Errorf("not a git repository: %s", path)
 	}
 
-	cmd := exec.Command("git", "pull", "--ff-only")
+	cmd := gitCommand("pull", "--ff-only")
 	cmd.Dir = path
 	out, err := cmd.CombinedOutput()
 	if err != nil {
@@ -877,6 +877,27 @@ func truncateDeployOutput(value string) string {
 // DeployGitSite builds an immutable release directory before touching the
 // currently running application. A failed candidate start restores the prior
 // process from its recorded working directory.
+// gitCommandContext runs Git through Termux's POSIX shell. On Android, direct
+// Go execve of Termux package binaries can fail with EACCES even though the
+// same binary works from an interactive Termux shell. Keeping arguments as
+// positional parameters avoids shell interpolation and preserves cancellation.
+func gitCommandContext(ctx context.Context, args ...string) *exec.Cmd {
+	shell := "sh"
+	if prefix := os.Getenv("PREFIX"); prefix != "" {
+		candidate := filepath.Join(prefix, "bin", "sh")
+		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
+			shell = candidate
+		}
+	}
+	commandArgs := []string{"-c", "exec \"$@\"", "yevqo-git", "git"}
+	commandArgs = append(commandArgs, args...)
+	return exec.CommandContext(ctx, shell, commandArgs...)
+}
+
+func gitCommand(args ...string) *exec.Cmd {
+	return gitCommandContext(context.Background(), args...)
+}
+
 // gitRepositoryCommand marks only the generated staging repository as safe.
  // Android shared storage (/sdcard) can report ownership differently from the
  // Termux process, causing Git's dubious-ownership guard to reject a repository
@@ -888,7 +909,7 @@ func truncateDeployOutput(value string) string {
  	}
  	gitArgs := []string{"-c", "safe.directory=" + safeDir, "-C", repositoryDir}
  	gitArgs = append(gitArgs, args...)
- 	return exec.CommandContext(ctx, "git", gitArgs...)
+ 	return gitCommandContext(ctx, gitArgs...)
  }
 
 func (m *ProcessManager) DeployGitSite(req shared.SiteAction, rebuild bool) (int, string, string, string, error) {
@@ -950,7 +971,7 @@ func (m *ProcessManager) DeployGitSiteWithJob(ctx context.Context, jobID string,
 	m.UpdateDeploymentJob(req.SiteId, jobID, "cloning", 15, "Cloning Git repository")
 	cloneCtx, cancelClone := context.WithTimeout(ctx, cloneTimeout)
 	defer cancelClone()
-	clone := exec.CommandContext(cloneCtx, "git", "clone", "--branch", branch, "--single-branch", "--depth", "1", req.GitURL, stageDir)
+	clone := gitCommandContext(cloneCtx, "clone", "--branch", branch, "--single-branch", "--depth", "1", req.GitURL, stageDir)
 	clone.Env = gitEnv
 	cloneOutput, cloneErr := clone.CombinedOutput()
 	output := strings.Builder{}
@@ -1144,7 +1165,7 @@ func (m *ProcessManager) ListSiteReleases(siteID, runtime string) ([]shared.Site
 		rel, relErr := filepath.Rel(releasesRoot, resolved)
 		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) { continue }
 		date := ""
-		if dateBytes, gitErr := exec.Command("git", "-C", resolved, "show", "-s", "--format=%cI", "HEAD").Output(); gitErr == nil {
+		if dateBytes, gitErr := gitCommand("-C", resolved, "show", "-s", "--format=%cI", "HEAD").Output(); gitErr == nil {
 			date = strings.TrimSpace(string(dateBytes))
 		}
 		out = append(out, shared.SiteRelease{Commit:entry.Name(), Date:date, Active:entry.Name()==activeCommit, Runtime:runtime})
