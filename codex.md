@@ -704,3 +704,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-29 — Документация синхронизирована после subprocess audit: troubleshooting теперь различает Cloudflare HTTP 400 validation и HTTP 502 Agent/upstream failure и описывает Agent/Control Plane EACCES fallback; README перечисляет полные runtime-зависимости пакетов (MariaDB для All, PHP/Git/curl/jq/coreutils/termux-services). Проверены все относительные Markdown-ссылки из docs/README.md: все 16 руководств существуют в main.
+
+
+- 2026-11-29 — Добавлен существующий подробный Build Engine guide в основной индекс и README: автоматическое определение стеков, strict yevqo.yml subset, custom argv команды, cache/artifact/healthcheck/resource/deploy settings, ограничения Android и Git release deployment теперь доступны из единой точки документации.
