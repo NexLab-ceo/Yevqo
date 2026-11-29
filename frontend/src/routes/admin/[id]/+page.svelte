@@ -127,7 +127,7 @@
                 {/each}
             {/if}
             {#if user.is_admin && !isPlatformOwner}
-                <span class="setting-help">Управление другими администраторами доступно только владельцу платформы.</span>
+                <span class="admin-role-note">Управление другими администраторами доступно только владельцу платформы.</span>
             {:else if user.status === 'blocked'}
                 <Button variant="primary" size="sm" on:click={() => askBlock('unblock')} disabled={busy}>
                     Разблокировать
@@ -230,6 +230,7 @@
     .admin-error dt { color:var(--text-muted); min-width:105px; }
     .admin-error dd { margin:0; overflow-wrap:anywhere; }
     .admin-error small { color:var(--text-muted); }
+    .admin-role-note { font-size:11px; color:var(--text-muted); }
     .header-actions {
         display: flex;
         align-items: center;
