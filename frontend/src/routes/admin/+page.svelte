@@ -285,6 +285,10 @@
                 <div><h2 class="section-title">Тарифы Yevqo</h2><p class="setting-help">Изменения применяются к новым подключениям Agent и проверкам доступа к REST API. Текущие аккаунты не переключаются автоматически.</p></div>
                 <Button size="sm" variant="default" on:click={loadSubscriptionPlans} disabled={subscriptionsLoading}>Обновить</Button>
             </div>
+            <Card>
+                <h3>Ресурсы устройств пользователей</h3>
+                <p class="setting-help">CPU и RAM личных устройств не ограничиваются тарифом Yevqo. Владелец устройства самостоятельно распоряжается его ресурсами. Yevqo отображает доступные метрики и может предупреждать о высокой нагрузке или нехватке памяти, но не устанавливает принудительные квоты CPU/RAM.</p>
+            </Card>
             {#if subscriptionsLoading}
                 <div class="empty">Загрузка тарифов…</div>
             {:else if subscriptionPlans.length}
