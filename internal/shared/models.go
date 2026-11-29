@@ -64,6 +64,7 @@ type User struct {
 	PasswordHash string     `json:"-"`              // никогда не отдаём в JSON
 	Status       string     `json:"status"`
 	IsAdmin      bool       `json:"is_admin,omitempty"`
+	AdminRole    string     `json:"admin_role,omitempty"`
 
 	ReferralCode string     `json:"referral_code"`
 	ReferredBy   *int64     `json:"referred_by,omitempty"`
