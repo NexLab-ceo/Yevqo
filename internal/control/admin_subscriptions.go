@@ -99,3 +99,82 @@ func (s *Server) effectiveDeviceLimit(ctx context.Context, user *shared.User) (i
 	if err!=nil { return 1,err }
 	return shared.DeviceLimitForPlan(user.Status,configured,user.MaxDevices,user.BonusDevices),nil
 }
+
+
+// selfServiceFreePlan is deliberately limited to Pro during the development
+// period. A zero price in the authoritative catalog is required.
+func selfServiceFreePlan(code string, priceCents int64) bool {
+	return code == "pro" && priceCents == 0
+}
+
+func (s *Server) handleActivateFreeSubscription(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
+		return
+	}
+	user := UserFromContext(r.Context())
+	if user == nil {
+		apiError(w, shared.ErrUnauthorized("not logged in"))
+		return
+	}
+	var in struct {
+		Plan string `json:"plan"`
+	}
+	if err := decodeJSON(r, &in); err != nil {
+		apiError(w, shared.ErrBadRequest("invalid free subscription request"))
+		return
+	}
+	in.Plan = strings.ToLower(strings.TrimSpace(in.Plan))
+	if in.Plan != "pro" {
+		apiError(w, shared.ErrBadRequest("only the Pro plan can be activated for free"))
+		return
+	}
+
+	tx, err := s.db.conn.BeginTx(r.Context(), nil)
+	if err != nil {
+		apiError(w, shared.ErrInternal("could not begin free plan activation"))
+		return
+	}
+	defer tx.Rollback()
+
+	var price int64
+	if err := tx.QueryRowContext(r.Context(), `SELECT price_cents FROM subscription_plans WHERE code=? FOR UPDATE`, in.Plan).Scan(&price); err != nil {
+		apiError(w, shared.ErrInternal("could not load Pro plan price"))
+		return
+	}
+	if !selfServiceFreePlan(in.Plan, price) {
+		apiError(w, shared.ErrConflict("Pro is no longer available for free"))
+		return
+	}
+
+	var status string
+	if err := tx.QueryRowContext(r.Context(), `SELECT status FROM users WHERE id=? FOR UPDATE`, user.ID).Scan(&status); err != nil {
+		apiError(w, shared.ErrNotFound("account not found"))
+		return
+	}
+	if status == shared.UserBlocked {
+		apiError(w, shared.ErrForbidden("blocked accounts cannot activate subscriptions"))
+		return
+	}
+	if status != shared.UserFree && status != shared.UserPro {
+		apiError(w, shared.ErrConflict("only Free accounts can activate the free Pro plan"))
+		return
+	}
+	if status == shared.UserFree {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE users SET status=? WHERE id=?`, shared.UserPro, user.ID); err != nil {
+			apiError(w, shared.ErrInternal("could not activate Pro plan"))
+			return
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		apiError(w, shared.ErrInternal("could not commit Pro activation"))
+		return
+	}
+	_ = s.db.Log(r.Context(), &shared.LogEntry{
+		UserID: &user.ID,
+		Action: "subscription_free_plan_activated",
+		Details: map[string]interface{}{"plan": in.Plan},
+		IP: clientIP(r),
+	})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "plan": in.Plan})
+}
