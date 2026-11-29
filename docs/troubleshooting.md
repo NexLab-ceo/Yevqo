@@ -25,7 +25,7 @@ The Agent also applies the same EACCES-only fallback when starting the installed
 - The complete error after the operation.
 - The diagnostic ID and HTTP status.
 - Whether `pkg install cloudflared -y` works from the interactive Termux prompt.
-- Whether `/system/bin/sh` exists and can be started by Termux.
+- Whether `$PREFIX/bin/bash` exists and can run the Termux `pkg` script.
 
 Do not use `chmod 777`, root-only workarounds, or download a random Linux binary. A fallback attempt is not proof that the package installed.
 
