@@ -437,7 +437,7 @@
         <span class="section-count">показано: {filteredUsers.length} · всего: {total}</span>
     </div>
     <div class="user-toolbar">
-        <input aria-label="Поиск пользователей" bind:value={userSearch} placeholder="Поиск по имени, email или ID…" />
+        <input aria-label="Поиск пользователей" bind:value={userSearch} placeholder="Поиск на странице: имя, email или ID…" />
         <select aria-label="Фильтр по статусу" bind:value={userStatusFilter}>
             <option value="all">Все аккаунты</option><option value="free">Free</option><option value="pro">Pro</option><option value="advanced">Advanced</option><option value="commercial">Коммерческие</option><option value="blocked">Заблокированные</option>
         </select>
