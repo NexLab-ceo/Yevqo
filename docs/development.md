@@ -83,7 +83,7 @@ Migration files live in migrations/ and are staged into the Control Plane data r
 - Validate IDs, paths, ports, repository URLs, branch names and ownership before touching files/processes.
 - Use bounded contexts for subprocesses and network requests.
 - Prefer exec.Command with argument arrays; do not interpolate project-controlled input into shell command strings.
-- Android fallbacks should be narrow (for example only on EACCES) and preserve argv, environment, cwd, IO and cancellation.
+- Android fallbacks should be narrow (for example only on EACCES) and preserve argv, environment, cwd, IO, process groups and cancellation. Agent command execution uses shared helpers for start, stdout and combined-output paths; keep new external Termux command callsites on these helpers.
 - A device operation is complete only after the Agent confirms it.
 - Add deterministic tests for EACCES, cancellation, path traversal, concurrency and state transitions.
 
