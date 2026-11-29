@@ -60,11 +60,19 @@ func (db *DB) RunMigrations(ctx context.Context, migrationsDir string) error {
 	// 5. Применяем те, которых нет в applied.
 	appliedCount := 0
 	for _, name := range files {
-		if _, ok := applied[name]; ok {
+		path := filepath.Join(migrationsDir, name)
+		if appliedHash, ok := applied[name]; ok {
+			content, err := os.ReadFile(path)
+			if err != nil {
+				return fmt.Errorf("read applied migration %s: %w", name, err)
+			}
+			currentHash := migrationContentHash(content)
+			if appliedHash != currentHash {
+				return fmt.Errorf("applied migration %s checksum mismatch (database=%s, file=%s); restore the original migration file instead of editing an applied migration", name, appliedHash, currentHash)
+			}
 			continue
 		}
 
-		path := filepath.Join(migrationsDir, name)
 		if err := db.applyMigration(ctx, name, path); err != nil {
 			return fmt.Errorf("apply %s: %w", name, err)
 		}
@@ -99,6 +107,12 @@ func (db *DB) appliedMigrations(ctx context.Context) (map[string]string, error) 
 	return out, rows.Err()
 }
 
+// migrationContentHash returns the immutable SHA-256 identity stored for a migration.
+func migrationContentHash(content []byte) string {
+	h := sha256.Sum256(content)
+	return hex.EncodeToString(h[:])
+}
+
 // applyMigration применяет один файл в транзакции.
 func (db *DB) applyMigration(ctx context.Context, name, path string) error {
 	// Читаем файл.
@@ -108,8 +122,7 @@ func (db *DB) applyMigration(ctx context.Context, name, path string) error {
 	}
 
 	// Считаем хеш содержимого (для проверки, что файл не менялся).
-	h := sha256.Sum256(content)
-	hash := hex.EncodeToString(h[:])
+	hash := migrationContentHash(content)
 
 	// Начинаем транзакцию.
 	tx, err := db.conn.BeginTx(ctx, &sql.TxOptions{})
