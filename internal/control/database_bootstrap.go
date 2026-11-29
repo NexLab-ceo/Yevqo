@@ -37,7 +37,7 @@ func ensureMySQLDatabase(ctx context.Context, appDSN string) error {
 
 	query := fmt.Sprintf("CREATE DATABASE IF NOT EXISTS `%s` CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci", name)
 	cmd := exec.CommandContext(ctx, client, "-u", "root", "-e", query)
-	output, err := cmd.CombinedOutput()
+	output, err := runControlCommandCombinedOutput(ctx, cmd)
 	if err != nil {
 		detail := strings.TrimSpace(string(output))
 		if detail == "" {
