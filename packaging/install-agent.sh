@@ -10,8 +10,9 @@ PACKAGE_SHA256="9c54bf56da1bf1e863ac6339e9da1af9d0b58e57ac819b3e2accdf932364b96f
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 PKG_BIN="$(command -v pkg 2>/dev/null || true)"
 termux_pkg() {
-  if pkg "$@"; then return 0; fi
-  local status=$?
+  local status
+  pkg "$@" && return 0
+  status=$?
   if [ "$status" -ne 126 ] || [ -z "$PKG_BIN" ] || [ ! -x /system/bin/sh ]; then return "$status"; fi
   /system/bin/sh "$PKG_BIN" "$@"
 }
