@@ -64,10 +64,10 @@ func installDatabaseServer(req shared.InstallDatabaseServer) (*shared.DatabaseSe
 	if err!=nil{return nil,fmt.Errorf("PostgreSQL failed to start: %s",trimOutput(string(out)))}
 	if ready,err:=exec.LookPath("pg_isready");err==nil {
 		checkCtx,cancelCheck:=context.WithTimeout(ctx,20*time.Second);defer cancelCheck()
-		out,err=exec.CommandContext(checkCtx,ready,"-h","127.0.0.1","-p",fmt.Sprint(req.Port)).CombinedOutput()
+		out,err=runCommandCombinedOutputWithFallback(checkCtx,exec.CommandContext(checkCtx,ready,"-h","127.0.0.1","-p",fmt.Sprint(req.Port)))
 		if err!=nil{return nil,fmt.Errorf("PostgreSQL started but readiness check failed: %s",trimOutput(string(out)))}
 	}
-	version:="unknown";if postgres,err:=exec.LookPath("postgres");err==nil{if out,e:=exec.CommandContext(ctx,postgres,"--version").CombinedOutput();e==nil{version=strings.TrimSpace(string(out))}}
+	version:="unknown";if postgres,err:=exec.LookPath("postgres");err==nil{if out,e:=runCommandCombinedOutputWithFallback(ctx,exec.CommandContext(ctx,postgres,"--version"));e==nil{version=strings.TrimSpace(string(out))}}
 	return &shared.DatabaseServerInstallResult{Version:version,DataDirectory:dataDir,Port:req.Port},nil
 }
 
@@ -104,7 +104,7 @@ func ensurePostgresSSL(ctx context.Context,dataDir string)(string,string,error) 
 	if !os.IsNotExist(certErr) || !os.IsNotExist(keyErr) { return "","",fmt.Errorf("could not inspect SSL certificate paths") }
 	openssl,err:=exec.LookPath("openssl")
 	if err!=nil{return "","",fmt.Errorf("openssl is required for SSL mode; install the Termux openssl package")}
-	out,err:=exec.CommandContext(ctx,openssl,"req","-new","-x509","-days","3650","-nodes","-out",cert,"-keyout",key,"-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost,IP:127.0.0.1").CombinedOutput()
+	out,err:=runCommandCombinedOutputWithFallback(ctx,exec.CommandContext(ctx,openssl,"req","-new","-x509","-days","3650","-nodes","-out",cert,"-keyout",key,"-subj","/CN=localhost","-addext","subjectAltName=DNS:localhost,IP:127.0.0.1"))
 	if err!=nil{_ = os.Remove(cert);_ = os.Remove(key);return "","",fmt.Errorf("generate local certificate: %s",trimOutput(string(out)))}
 	if err:=os.Chmod(key,0o600);err!=nil{return "","",err}
 	if err:=os.Chmod(cert,0o644);err!=nil{return "","",err}
