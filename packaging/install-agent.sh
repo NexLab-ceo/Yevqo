@@ -5,8 +5,6 @@ umask 077
 PAIRING_CODE="${1:-}"
 API_BASE="https://app.yevqo.cc.cd"
 UPDATE_BASE="https://app.yevqo.cc.cd/updates/agent"
-PACKAGE_VERSION="0.1.0-dev.1847"
-PACKAGE_SHA256="9c54bf56da1bf1e863ac6339e9da1af9d0b58e57ac819b3e2accdf932364b96f"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 PKG_BIN="$(command -v pkg 2>/dev/null || true)"
 termux_pkg() {
@@ -39,12 +37,18 @@ fi
 command -v dpkg-deb >/dev/null 2>&1 || fail "Termux dpkg is unavailable."
 
 printf '==> Resolving the published Yevqo Agent package\n'
-VERSION="$PACKAGE_VERSION"
-ASSET="yevqo_${VERSION}_aarch64.deb"
+curl -fL --connect-timeout 20 --max-time 60 --retry 3 "$UPDATE_BASE/latest.json" -o "$TMP/latest.json"
+VERSION="$(jq -er '.version' "$TMP/latest.json")" || fail "Published Agent version metadata is invalid."
+ASSET="$(jq -er '.filename' "$TMP/latest.json")" || fail "Published Agent filename metadata is invalid."
+EXPECTED="$(jq -er '.sha256' "$TMP/latest.json")" || fail "Published Agent checksum metadata is invalid."
+case "$VERSION" in [0-9]*) ;; *) fail "Invalid Agent version in published metadata." ;; esac
+case "$VERSION" in *[!0-9A-Za-z.+:~_-]*) fail "Invalid Agent version characters." ;; esac
+[ "$ASSET" = "yevqo_${VERSION}_aarch64.deb" ] || fail "Invalid Agent package filename."
+printf '%s' "$EXPECTED" | grep -Eq '^[0-9a-f]{64}$' || fail "Invalid Agent package checksum metadata."
 PACKAGE_URL="$UPDATE_BASE/$ASSET"
 curl -fL --connect-timeout 20 --max-time 300 --retry 3 "$PACKAGE_URL" -o "$TMP/$ASSET"
 ACTUAL="$(sha256sum "$TMP/$ASSET" | awk '{print $1}')"
-[ "$ACTUAL" = "$PACKAGE_SHA256" ] || fail "Package SHA-256 verification failed."
+[ "$ACTUAL" = "$EXPECTED" ] || fail "Package SHA-256 verification failed."
 [ "$(dpkg-deb --field "$TMP/$ASSET" Package)" = "yevqo" ] || fail "Unexpected package name."
 [ "$(dpkg-deb --field "$TMP/$ASSET" Architecture)" = "aarch64" ] || fail "Unexpected package architecture."
 [ "$(dpkg-deb --field "$TMP/$ASSET" Version)" = "$VERSION" ] || fail "Unexpected package version."
