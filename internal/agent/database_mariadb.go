@@ -86,7 +86,7 @@ func installMariaDBServer(req shared.InstallDatabaseServer) (*shared.DatabaseSer
 	if err != nil { installDB, err = exec.LookPath("mysql_install_db") }
 	if err != nil {
 		pkg, e := exec.LookPath("pkg"); if e != nil { return nil, fmt.Errorf("mariadb-install-db is missing and Termux pkg is unavailable") }
-		out, e := exec.CommandContext(ctx, pkg, "install", "-y", "mariadb").CombinedOutput()
+		out, e := runTermuxPackageCommand(ctx, pkg, "install", "-y", "mariadb")
 		if e != nil { return nil, fmt.Errorf("Termux MariaDB installation failed: %s", trimOutput(string(out))) }
 		installDB, err = exec.LookPath("mariadb-install-db"); if err != nil { installDB, err = exec.LookPath("mysql_install_db") }
 		if err != nil { return nil, fmt.Errorf("MariaDB package installed but mariadb-install-db is unavailable") }
