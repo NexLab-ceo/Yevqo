@@ -21,9 +21,11 @@ func controlAndroidFallbackShell() string {
 }
 
 func startControlCommandWithFallback(ctx context.Context, cmd *exec.Cmd) (*exec.Cmd, error) {
-	if err := cmd.Start(); err == nil {
+	err := cmd.Start()
+	if err == nil {
 		return cmd, nil
-	} else if !errors.Is(err, syscall.EACCES) {
+	}
+	if !errors.Is(err, syscall.EACCES) {
 		return nil, err
 	}
 	shell := controlAndroidFallbackShell()
