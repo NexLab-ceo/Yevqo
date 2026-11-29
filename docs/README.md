@@ -21,6 +21,7 @@ This directory contains the operational, architectural, API, security and develo
 - [Cloudflare Tunnel and public routing](cloudflare-tunnel.md)
 - [Package updates](updates.md)
 - [Command-line client](cli.md)
+- [First installation smoke test](first-test.md)
 - [Dokploy parity roadmap and implementation notes](roadmap-dokploy-parity.md)
 
 ## Source of truth and status
