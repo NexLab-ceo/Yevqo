@@ -144,6 +144,30 @@ func TestStartCommandFallsBackOnPermissionDenied(t *testing.T) {
 }
 
 
+func TestRunCommandOutputFallsBackAndPreservesArgv(t *testing.T) {
+	root := t.TempDir()
+	binary := filepath.Join(root, "termux-version")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\\nprintf 'version:%s\\n' \"$1\"\\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	cmd := exec.CommandContext(ctx, binary, "1.2.3")
+	// The output helper uses the Android fallback only for EACCES; simulate it
+	// by first exercising the direct path through an injected command runner.
+	fallbackShell, err := exec.LookPath("sh")
+	if err != nil { t.Fatal(err) }
+	attempts := 0
+	output, err := runCommandOutputWithFallbackUsing(ctx, cmd, fallbackShell, func(candidate *exec.Cmd) ([]byte, error) {
+		attempts++
+		if attempts == 1 { return nil, syscall.EACCES }
+		return candidate.Output()
+	})
+	if err != nil { t.Fatalf("expected command output fallback to succeed: %v", err) }
+	if attempts != 2 || strings.TrimSpace(string(output)) != "version:1.2.3" {
+		t.Fatalf("unexpected fallback output/attempts: %d %q", attempts, output)
+	}
+}
+
 func TestRunCommandCombinedOutputFallsBackAndPreservesArgv(t *testing.T) {
 	root := t.TempDir()
 	binary := filepath.Join(root, "termux-tool")
