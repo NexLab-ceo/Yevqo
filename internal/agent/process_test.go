@@ -191,21 +191,20 @@ func TestRunCommandCombinedOutputFallsBackAndPreservesArgv(t *testing.T) {
 	}
 }
 
-func TestRunTermuxPackageCommandFallsBackThroughAndroidShell(t *testing.T) {
+func TestRunTermuxPackageCommandFallsBackThroughBash(t *testing.T) {
 	root := t.TempDir()
 	pkg := filepath.Join(root, "pkg")
-	if err := os.WriteFile(pkg, []byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"), 0o700); err != nil {
-		t.Fatal(err)
-	}
-	shell, err := exec.LookPath("sh")
-	if err != nil { t.Fatal(err) }
+	script := "#!/usr/bin/env bash\nset -euo pipefail\nargs=(\"$@\")\n[[ \"${#args[@]}\" -eq 3 ]]\nprintf \"<%s>\\n\" \"${args[@]}\"\n"
+	if err := os.WriteFile(pkg, []byte(script), 0o700); err != nil { t.Fatal(err) }
+	bash, err := exec.LookPath("bash")
+	if err != nil { t.Skipf("bash not installed in test environment: %v", err) }
 	attempts := 0
-	output, err := runTermuxPackageCommandUsing(context.Background(), pkg, []string{"install", "cloudflared", "-y"}, shell, func(cmd *exec.Cmd) ([]byte, error) {
+	output, err := runTermuxPackageCommandUsing(context.Background(), pkg, []string{"install", "cloudflared", "-y"}, bash, func(cmd *exec.Cmd) ([]byte, error) {
 		attempts++
 		if attempts == 1 { return nil, syscall.EACCES }
 		return cmd.CombinedOutput()
 	})
-	if err != nil { t.Fatalf("expected package script fallback to succeed: %v", err) }
+	if err != nil { t.Fatalf("expected Bash package script fallback to succeed: %v", err) }
 	if attempts != 2 { t.Fatalf("expected direct attempt and one fallback, got %d attempts", attempts) }
 	for _, want := range []string{"<install>", "<cloudflared>", "<-y>"} {
 		if !strings.Contains(string(output), want) { t.Fatalf("fallback lost argument %q: %q", want, output) }
