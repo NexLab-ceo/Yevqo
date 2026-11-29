@@ -265,7 +265,7 @@ func collectMariaDBStats(req shared.GetDatabaseStats) (shared.DatabaseStats, err
 	query := "SELECT JSON_OBJECT('size_bytes',COALESCE(SUM(data_length+index_length),0),'active_connections',(SELECT COUNT(*) FROM information_schema.PROCESSLIST WHERE DB=DATABASE()),'max_connections',@@max_connections,'transactions_committed',0,'transactions_rolled_back',0,'deadlocks',0) FROM information_schema.TABLES WHERE TABLE_SCHEMA=DATABASE();"
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second); defer cancel()
 	cmd := exec.CommandContext(ctx, cli, append(mariaAdminArgs(dataDir), req.Database, "-Nse", query)...)
-	out, err := cmd.Output(); if err != nil { return shared.DatabaseStats{}, fmt.Errorf("could not query MariaDB database stats") }
+	out, err := runCommandOutputWithFallback(ctx, cmd); if err != nil { return shared.DatabaseStats{}, fmt.Errorf("could not query MariaDB database stats") }
 	var stats shared.DatabaseStats
 	if err := json.Unmarshal([]byte(strings.TrimSpace(string(out))), &stats); err != nil { return stats, fmt.Errorf("invalid MariaDB stats response") }
 	stats.CapturedAt = time.Now().UTC(); return stats, nil
