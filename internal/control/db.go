@@ -338,11 +338,10 @@ func (db *DB) ListDevicesByUser(ctx context.Context, userID int64) ([]shared.Dev
 }
 
 func (db *DB) UpdateDeviceDisplayName(ctx context.Context, deviceID, userID int64, displayName string) error {
-	result, err := db.conn.ExecContext(ctx, `UPDATE devices SET display_name=? WHERE id=? AND user_id=?`, displayName, deviceID, userID)
+	// The caller has already loaded and authorized this device. Do not treat
+	// MySQL's zero changed-rows result for an unchanged name as "not found".
+	_, err := db.conn.ExecContext(ctx, `UPDATE devices SET display_name=? WHERE id=? AND user_id=?`, displayName, deviceID, userID)
 	if err != nil { return fmt.Errorf("update device display name: %w", err) }
-	affected, err := result.RowsAffected()
-	if err != nil { return fmt.Errorf("check device display name update: %w", err) }
-	if affected == 0 { return shared.ErrNotFound("device not found") }
 	return nil
 }
 
