@@ -48,7 +48,9 @@ func OpenAgentLog(dataRoot string) (*os.File,error) {
 func commandVersion(binary string, args ...string) packageInfo {
  path, err := exec.LookPath(binary)
  if err != nil { return packageInfo{Installed:false} }
- out, err := exec.Command(path,args...).CombinedOutput()
+ var command *exec.Cmd
+ if binary == "git" { command = gitCommand(args...) } else { command = exec.Command(path,args...) }
+ out, err := command.CombinedOutput()
  version := strings.TrimSpace(string(out))
  if len(version)>240 { version=version[:240] }
  if err != nil && version=="" { version="installed (version unavailable)" }
