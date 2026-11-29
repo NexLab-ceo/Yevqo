@@ -57,7 +57,7 @@
             goto('/overview');
             return;
         }
-        adminRole = session.data.user.admin_role || 'owner';
+        adminRole = session.data.user.admin_role || 'admin';
         await loadAll();
         await loadAdminSystemData();
         if (adminRole === 'owner') await loadPlatformAdmins();
