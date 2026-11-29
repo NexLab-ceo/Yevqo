@@ -349,9 +349,6 @@ func findTunnelPID(siteID string) int {
 
 // CheckCloudflared проверяет, установлен ли cloudflared.
 func CheckCloudflared() (bool, string) {
-	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-	defer cancel()
-
 	cmd := exec.Command("cloudflared", "--version")
 	started, err := startCommandWithFallback(cmd, androidFallbackShell())
 	if err != nil {
