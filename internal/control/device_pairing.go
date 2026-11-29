@@ -99,7 +99,7 @@ func (s *Server) handleCreateDevicePairing(w http.ResponseWriter, r *http.Reques
 	if err := s.db.CreateDevicePairingCode(r.Context(),user.ID,code,expires); err != nil {
 		apiError(w,shared.ErrInternal("could not create pairing code")); return
 	}
-	command := "curl -fsSL https://raw.githubusercontent.com/NexLab-ceo/Yevqo/main/packaging/install-agent.sh | bash -s -- " + code
+	command := "curl -fsSL https://yevqo.cc.cd/install.sh | bash -s -- " + code
 	_ = s.db.Log(r.Context(),&shared.LogEntry{UserID:shared.PtrInt64(user.ID),Action:"device_pairing_code_created",Details:map[string]interface{}{"expires_in_seconds":int(devicePairingTTL.Seconds())},IP:clientIP(r)})
 	writeJSON(w,http.StatusCreated,map[string]interface{}{"ok":true,"code":code,"expires_at":expires.Format(time.RFC3339),"command":command})
 }
