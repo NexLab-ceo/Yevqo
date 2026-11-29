@@ -315,7 +315,7 @@ func runCommandCombinedOutputWithFallbackUsing(ctx context.Context, cmd *exec.Cm
 	}
 	args := []string{"-c", "exec \"$@\"", "yevqo-exec", cmd.Path}
 	if len(cmd.Args) > 1 {
-		args = append(args[:len(args)-1], cmd.Args[1:]...)
+		args = append(args, cmd.Args[1:]...)
 	}
 	fallback := exec.CommandContext(ctx, fallbackShell, args...)
 	fallback.Dir = cmd.Dir
