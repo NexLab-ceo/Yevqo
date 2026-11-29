@@ -677,3 +677,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-29 — Исправлена семантика Cloudflare API ошибок: если Control Plane не может установить cloudflared через Agent (включая timeout/ошибку Agent-команды), endpoint теперь возвращает HTTP 502 Bad Gateway вместо вводящего в заблуждение HTTP 400. Добавлен общий APIError constructor ErrBadGateway; troubleshooting guide обновлён. Проверка CI ожидается.
+
+
+- 2026-11-29 — Исправлен устаревший one-command Agent installer: ранее он был намертво привязан к версии `0.1.0-dev.1847` и статическому SHA-256, поэтому после публикации нового пакета продолжал скачивать старую версию. Теперь `packaging/install-agent.sh` сначала читает публичный `/updates/agent/latest.json`, валидирует версию/точное имя файла/64-символьный SHA-256, скачивает соответствующий .deb и сверяет checksum вместе с Debian Package/Architecture/Version. Удалён исторический pin; документация обновлена. Shell syntax входит в CI, физическая загрузка с реального Control Plane ещё не проверена.
