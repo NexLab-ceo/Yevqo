@@ -28,6 +28,6 @@ func managePostgresDatabasePrivilege(req shared.ManageDatabasePrivilege) error {
  cmd:=exec.CommandContext(ctx,psql,"-X","-w","-v","ON_ERROR_STOP=1","-h",prefix+"/tmp","-p",fmt.Sprint(req.Port),"-d","postgres","-c",query)
  env:=make([]string,0,len(os.Environ())+1);for _,item:=range os.Environ(){if !strings.HasPrefix(item,"PG"){env=append(env,item)}};cmd.Env=append(env,"PGCONNECT_TIMEOUT=5")
  var stderr strings.Builder;cmd.Stderr=&stderr
- if err:=cmd.Run();err!=nil {if ctx.Err()!=nil{return fmt.Errorf("database privilege operation timed out")};msg:=strings.TrimSpace(stderr.String());if len(msg)>240{msg=msg[len(msg)-240:]};if msg==""{return fmt.Errorf("database privilege operation failed")};return fmt.Errorf("database privilege operation failed: %s",msg)}
+ if err:=runCommandWithFallbackContext(ctx, cmd);err!=nil {if ctx.Err()!=nil{return fmt.Errorf("database privilege operation timed out")};msg:=strings.TrimSpace(stderr.String());if len(msg)>240{msg=msg[len(msg)-240:]};if msg==""{return fmt.Errorf("database privilege operation failed")};return fmt.Errorf("database privilege operation failed: %s",msg)}
  return nil
 }
