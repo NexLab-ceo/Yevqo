@@ -17,6 +17,7 @@
     let confirmAction = 'block'; // 'block' | 'unblock'
     let busy = false;
     let isReadOnlyAdmin = false;
+    let isPlatformOwner = false;
     let adminError = null;
     function reportAdminError(title, res) {
         adminError = { title, message: res?.cause || res?.error || 'Причина не классифицирована сервером.', operation: res?.operation || '', status: res?.status ?? null, code: res?.code || '', requestId: res?.requestId || '', networkError: res?.networkError || '' };
@@ -31,6 +32,7 @@
             return;
         }
         isReadOnlyAdmin = session.data.user.admin_role === 'auditor';
+        isPlatformOwner = session.data.user.admin_role === 'owner';
         await loadUser();
         loading = false;
     });
@@ -124,7 +126,9 @@
                     {/if}
                 {/each}
             {/if}
-            {#if user.status === 'blocked'}
+            {#if user.is_admin && !isPlatformOwner}
+                <span class="setting-help">Управление другими администраторами доступно только владельцу платформы.</span>
+            {:else if user.status === 'blocked'}
                 <Button variant="primary" size="sm" on:click={() => askBlock('unblock')} disabled={busy}>
                     Разблокировать
                 </Button>
