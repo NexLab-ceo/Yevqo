@@ -226,7 +226,8 @@ func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	user.IsAdmin = user.Username == s.adminUsername
+	user.AdminRole = s.platformAdminRole(r.Context(), user.ID, user.Username)
+	user.IsAdmin = user.AdminRole != ""
 	if limit, err := s.effectiveDeviceLimit(r.Context(), user); err != nil {
 		apiError(w, shared.ErrInternal("could not load current subscription limits"))
 		return
