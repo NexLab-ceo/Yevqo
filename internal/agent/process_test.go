@@ -144,6 +144,29 @@ func TestStartCommandFallsBackOnPermissionDenied(t *testing.T) {
 }
 
 
+func TestRunCommandCombinedOutputFallsBackAndPreservesArgv(t *testing.T) {
+	root := t.TempDir()
+	binary := filepath.Join(root, "termux-tool")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\\nprintf '<%s>\\n' \"$@\"\\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	shell, err := exec.LookPath("sh")
+	if err != nil { t.Fatal(err) }
+	ctx := context.Background()
+	cmd := exec.CommandContext(ctx, binary, "--version", "argument")
+	attempts := 0
+	output, err := runCommandCombinedOutputWithFallbackUsing(ctx, cmd, shell, func(candidate *exec.Cmd) ([]byte, error) {
+		attempts++
+		if attempts == 1 { return nil, syscall.EACCES }
+		return candidate.CombinedOutput()
+	})
+	if err != nil { t.Fatalf("expected command fallback to succeed: %v", err) }
+	if attempts != 2 { t.Fatalf("expected direct attempt and fallback, got %d attempts", attempts) }
+	for _, want := range []string{"<--version>", "<argument>"} {
+		if !strings.Contains(string(output), want) { t.Fatalf("fallback lost argument %q: %q", want, output) }
+	}
+}
+
 func TestRunTermuxPackageCommandFallsBackThroughAndroidShell(t *testing.T) {
 	root := t.TempDir()
 	pkg := filepath.Join(root, "pkg")
