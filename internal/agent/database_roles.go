@@ -54,7 +54,7 @@ func listPostgresRoles(req shared.ListDatabaseRoles) ([]shared.DatabaseRole, err
 	var stdout, stderr strings.Builder
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := runCommandWithFallbackContext(ctx, cmd); err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("PostgreSQL role inventory timed out")
 		}
