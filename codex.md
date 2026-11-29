@@ -716,3 +716,14 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Changed the Agent connector-start failure response to HTTP 502, matching the install-failure path. Request validation, ownership, missing credentials, and other client preconditions remain HTTP 400/403/404/409 as appropriate.
 - Updated the troubleshooting handbook to cover both Agent-side installation and connector-start failures.
 - Validation still required: latest main-push Actions run, Android/Termux package install, real `pkg install cloudflared`, and live Cloudflare Tunnel creation. No production service or package was changed by this source edit.
+
+
+## 2026-11-29 — Correct Termux pkg fallback interpreter
+
+- Audited the fallback against the current upstream `termux-tools/scripts/pkg.in` implementation.
+- Found that Termux `pkg` is a Bash script using Bash-only syntax (arrays, `[[ ]]`, process substitution and parameter expansion). The previous fallback invoked it with Android `/system/bin/sh`, which is not a valid interpreter and could replace the original EACCES with syntax errors.
+- Updated Agent fallback to invoke `$PREFIX/bin/bash` explicitly after direct `pkg` execution returns EACCES; it remains timeout-bounded and preserves argv.
+- Updated shared source installer and standalone pairing installer fallbacks to use Bash only on exit status 126.
+- Strengthened Go and shell regression tests with Bash-only syntax and argument-preservation assertions.
+- Cloudflare Agent connector-start failures now return HTTP 502, matching Agent install failures; troubleshooting docs updated.
+- Validation still required: full Go tests, shell CI, Android ARM64 package build, and physical Termux test. No production service or package was changed.
