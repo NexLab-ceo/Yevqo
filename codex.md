@@ -680,3 +680,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-29 — Исправлен устаревший one-command Agent installer: ранее он был намертво привязан к версии `0.1.0-dev.1847` и статическому SHA-256, поэтому после публикации нового пакета продолжал скачивать старую версию. Теперь `packaging/install-agent.sh` сначала читает публичный `/updates/agent/latest.json`, валидирует версию/точное имя файла/64-символьный SHA-256, скачивает соответствующий .deb и сверяет checksum вместе с Debian Package/Architecture/Version. Удалён исторический pin; документация обновлена. Shell syntax входит в CI, физическая загрузка с реального Control Plane ещё не проверена.
+
+
+- 2026-11-29 — Дополнительная проверка Tunnel lifecycle и SQL migration parser: StartTunnel теперь обнаруживает detached cloudflared PID, переживший перезапуск Agent, и не создаёт дубликат; временный token удаляется при любой неуспешной подготовке/старте. SQL splitter расширен для MySQL backslash escapes, удвоенных кавычек, backtick identifiers, корректного двойного дефиса и hash line comments, block comments; добавлен regression test с несколькими видами quoted semicolon. Проверка splitSQL тестового сценария выполнена локально на Go 1.23; полный go test/Android build ждёт CI.
