@@ -3,6 +3,7 @@ package agent
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"fmt"
 	"io"
 	"os"
@@ -52,7 +53,7 @@ func writeBackupChunk(req shared.WriteBackupChunk)(*shared.WriteBackupChunkResul
 	if !req.Final{return &shared.WriteBackupChunkResult{Received:received},nil}
 	if received!=req.TotalSize{return nil,fmt.Errorf("final backup transfer size mismatch")}
 	info,err:=os.Lstat(tempPath);if err!=nil||!info.Mode().IsRegular()||info.Size()!=req.TotalSize{return nil,fmt.Errorf("transferred backup size verification failed")}
-	if req.ResourceType=="site"{if err:=verifySiteArchive(tempPath);err!=nil{return nil,err}}else{pgRestore,err:=exec.LookPath("pg_restore");if err!=nil{return nil,fmt.Errorf("pg_restore is required to verify transferred database backups")};cmd:=exec.Command(pgRestore,"--list",tempPath);if out,err:=cmd.CombinedOutput();err!=nil{return nil,fmt.Errorf("database archive verification failed: %s",strings.TrimSpace(string(out)))}}
+	if req.ResourceType=="site"{if err:=verifySiteArchive(tempPath);err!=nil{return nil,err}}else{pgRestore,err:=exec.LookPath("pg_restore");if err!=nil{return nil,fmt.Errorf("pg_restore is required to verify transferred database backups")};cmd:=exec.Command(pgRestore,"--list",tempPath);if out,err:=runCommandCombinedOutputWithFallback(context.Background(),cmd);err!=nil{return nil,fmt.Errorf("database archive verification failed: %s",strings.TrimSpace(string(out)))}}
 	if _,err:=os.Lstat(finalPath);err==nil{return nil,fmt.Errorf("target backup already exists")}
 	if err:=os.Rename(tempPath,finalPath);err!=nil{return nil,err}
 	return &shared.WriteBackupChunkResult{Received:received,Complete:true},nil
