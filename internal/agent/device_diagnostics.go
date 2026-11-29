@@ -2,6 +2,7 @@ package agent
 
 import (
  "bufio"
+ "context"
  "fmt"
  "net"
  "os"
