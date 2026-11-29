@@ -4,6 +4,8 @@ The `main` branch is the active Yevqo implementation. The all-in-one package kee
 
 ## Документация
 
+Публичная пользовательская документация и установщик Agent находятся в отдельном репозитории сайта и не зависят от публичности этого исходного репозитория: [yevqo.cc.cd/docs](https://yevqo.cc.cd/docs/) · [yevqo.cc.cd/install.sh](https://yevqo.cc.cd/install.sh). Команда подключения устройства генерируется в Dashboard → Devices → Connect и использует одноразовый код.
+
 Полный индекс руководств находится в [docs/README.md](docs/README.md). Начните с:
 - [Установка и эксплуатация Android/Termux](docs/operations.md)
 - [Диагностика ошибок](docs/troubleshooting.md)
