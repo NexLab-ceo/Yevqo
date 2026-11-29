@@ -35,6 +35,12 @@ type TunnelManager struct {
 	tunnels  map[string]*Tunnel // key = siteID
 }
 
+// cloudflaredRunArgs keeps tunnel-level flags before the run subcommand and
+// run-only token flags after it, matching cloudflared's CLI grammar.
+func cloudflaredRunArgs(tokenPath string) []string {
+	return []string{"tunnel", "--no-autoupdate", "run", "--token-file", tokenPath}
+}
+
 // NewTunnelManager создаёт менеджер.
 func NewTunnelManager(dataRoot string) *TunnelManager {
 	return &TunnelManager{
@@ -106,7 +112,7 @@ func (m *TunnelManager) StartTunnel(siteID string, port int, tunnelToken, hostna
 
 	// Не передаём секрет в argv: его можно было увидеть через список процессов.
 	// Для remotely-managed Tunnel Cloudflare хранит ingress-маршруты в Zero Trust.
-	cmd := exec.Command(binary, "tunnel", "run", "--no-autoupdate", "--token-file", tokenPath)
+	cmd := exec.Command(binary, cloudflaredRunArgs(tokenPath)...)
 	cmd.Dir = m.DataRoot
 	cmd.Stdout = logFile
 	cmd.Stderr = logFile
