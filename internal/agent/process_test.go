@@ -5,6 +5,7 @@ import (
 	"os"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"os/exec"
 	"strconv"
 	"time"
@@ -15,6 +16,38 @@ import (
 
 	"veltrix/internal/shared"
 )
+
+
+func TestStaticFileHandlerServesIndexFromConfiguredRoot(t *testing.T) {
+	root := t.TempDir()
+	want := "<h1>Yevqo static</h1>"
+	if err := os.WriteFile(filepath.Join(root, "index.html"), []byte(want), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	handler, err := newStaticFileHandler(root)
+	if err != nil {
+		t.Fatalf("create static handler: %v", err)
+	}
+	recorder := httptest.NewRecorder()
+	request := httptest.NewRequest(http.MethodGet, "/", nil)
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("status = %d, want %d", recorder.Code, http.StatusOK)
+	}
+	if recorder.Body.String() != want {
+		t.Fatalf("body = %q, want %q", recorder.Body.String(), want)
+	}
+}
+
+func TestStaticFileHandlerRequiresDirectory(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "not-a-directory")
+	if err := os.WriteFile(file, []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := newStaticFileHandler(file); err == nil {
+		t.Fatal("expected a non-directory document root to be rejected")
+	}
+}
 
 func TestValidSiteID(t *testing.T) {
 	for _, id := range []string{"blog", "my-site_2", "a"} {
