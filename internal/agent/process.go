@@ -299,6 +299,51 @@ func main() {
 	return nil
 }
 
+
+// androidFallbackShell returns Android's system shell only inside Termux.
+func androidFallbackShell() string {
+	if os.Getenv("PREFIX") == "" {
+		return ""
+	}
+	if info, err := os.Stat("/system/bin/sh"); err == nil && info.Mode().IsRegular() {
+		return "/system/bin/sh"
+	}
+	return ""
+}
+
+// startCommandWithFallback starts a runtime directly first. Android can deny
+// execve for Termux package binaries in background/service contexts even when
+// the same command works interactively. On EACCES only, retry with the system
+// shell and positional arguments (never interpolate project-controlled text).
+// The shell execs the target, preserving the PID and process-group semantics.
+func startCommandWithFallback(cmd *exec.Cmd, fallbackShell string) (*exec.Cmd, error) {
+	if err := cmd.Start(); err == nil {
+		return cmd, nil
+	} else if !errors.Is(err, syscall.EACCES) || fallbackShell == "" {
+		return nil, err
+	} else {
+		if _, statErr := os.Stat(fallbackShell); statErr != nil {
+			return nil, fmt.Errorf("direct execution denied: %v; fallback shell unavailable: %w", err, statErr)
+		}
+		args := []string{"-c", `exec "$@"`, "yevqo-runtime", cmd.Path}
+		if len(cmd.Args) > 1 {
+			args = append(args, cmd.Args[1:]...)
+		}
+		fallback := exec.Command(fallbackShell, args...)
+		fallback.Dir = cmd.Dir
+		fallback.Env = cmd.Env
+		fallback.Stdin = cmd.Stdin
+		fallback.Stdout = cmd.Stdout
+		fallback.Stderr = cmd.Stderr
+		fallback.SysProcAttr = cmd.SysProcAttr
+		fallback.ExtraFiles = cmd.ExtraFiles
+		if err := fallback.Start(); err != nil {
+			return nil, fmt.Errorf("direct execution denied: %v; Android shell fallback failed: %w", err, err)
+		}
+		return fallback, nil
+	}
+}
+
 // nodeStartCommand selects a local Node package manager without invoking a shell.
 func nodeStartCommand(root string) (*exec.Cmd, error) {
 	for _, candidate := range []struct{ lock, bin string }{
@@ -500,11 +545,14 @@ func (m *ProcessManager) startSiteWithCommandLocked(siteID, path string, port in
 		Setpgid: true, // своя process group
 	}
 
-	// Запускаем.
-	if err := cmd.Start(); err != nil {
+	// Запускаем. Android may deny direct execve of Termux binaries from
+	// background Agent contexts; retry only EACCES through /system/bin/sh.
+	startedCmd, startErr := startCommandWithFallback(cmd, androidFallbackShell())
+	if startErr != nil {
 		logFile.Close()
-		return 0, fmt.Errorf("start %s: %w", runtime, err)
+		return 0, fmt.Errorf("start %s: %w", runtime, startErr)
 	}
+	cmd = startedCmd
 
 	// Wait for TCP readiness rather than assuming a fixed startup delay.
 	pid := cmd.Process.Pid
