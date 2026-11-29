@@ -1,10 +1,13 @@
+import { setAdminErrorMode } from '$lib/admin-error-mode.js';
+
 /**
- * VELTRIX Dock — API client.
+ * Yevqo — API client.
  * Все запросы к серверу идут через этот файл.
  * Ошибки возвращаются в едином формате: { ok: false, error: string }.
  */
 
 const BASE = '';
+let publicConfig = { registration_enabled: true, detailed_errors_enabled: true };
 
 /**
  * Базовый запрос к API.
@@ -13,13 +16,16 @@ const BASE = '';
  * @param {object} body - тело запроса (для POST)
  * @returns {Promise<{ok: boolean, data?: any, error?: string}>}
  */
-function detailedErrorsEnabled() {
-    try {
-        return typeof window === 'undefined' || window.localStorage.getItem('yevqo-admin-error-mode') !== 'general';
-    } catch {
-        return true;
+function detailedErrorsEnabled() { return publicConfig.detailed_errors_enabled !== false; }
+
+export function setPublicConfig(config = {}) {
+    if (typeof config.registration_enabled === 'boolean') publicConfig.registration_enabled = config.registration_enabled;
+    if (typeof config.detailed_errors_enabled === 'boolean') {
+        publicConfig.detailed_errors_enabled = config.detailed_errors_enabled;
+        setAdminErrorMode(config.detailed_errors_enabled);
     }
 }
+export function getCachedPublicConfig() { return { ...publicConfig }; }
 
 function formatRequestDiagnostic(operation, status, code, requestId) {
     return [
@@ -89,6 +95,12 @@ async function request(method, path, body = null) {
 }
 
 // === Auth ===
+
+export async function getPublicConfig() {
+    const result = await request('GET', '/api/public-config');
+    if (result.ok) setPublicConfig(result.data);
+    return result;
+}
 
 export async function register(username, email, password, referralCode = '') {
     return request('POST', '/api/register', {

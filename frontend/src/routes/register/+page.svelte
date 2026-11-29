@@ -1,7 +1,8 @@
 <script>
+    import { onMount } from 'svelte';
     import { goto } from '$app/navigation';
     import { page } from '$app/stores';
-    import { register } from '$lib/api.js';
+    import { register, getPublicConfig } from '$lib/api.js';
     import { user } from '$lib/stores.js';
     import Button from '$lib/components/Button.svelte';
 
@@ -11,6 +12,14 @@
     let referralCode = '';
     let error = '';
     let loading = false;
+    let registrationEnabled = true;
+    let configLoading = true;
+
+    onMount(async () => {
+        const config = await getPublicConfig();
+        if (config.ok) registrationEnabled = config.data?.registration_enabled !== false;
+        configLoading = false;
+    });
 
     // The shared layout restores the session before rendering this route.
     $: if ($user) goto('/overview');
@@ -46,6 +55,12 @@
             <p class="auth-subtitle">Создание аккаунта</p>
         </div>
 
+        {#if configLoading}
+            <p class="auth-subtitle">Проверяем доступность регистрации…</p>
+        {:else if !registrationEnabled}
+            <div class="error">Регистрация новых аккаунтов временно отключена администратором Yevqo.</div>
+            <div class="auth-footer"><a href="/login" class="auth-link">Войти в существующий аккаунт</a></div>
+        {:else}
         <form on:submit={handleSubmit}>
             {#if error}
                 <div class="error">{error}</div>
@@ -114,6 +129,7 @@
             Уже есть аккаунт?
             <a href="/login" class="auth-link">Войти</a>
         </div>
+        {/if}
     </div>
 </div>
 

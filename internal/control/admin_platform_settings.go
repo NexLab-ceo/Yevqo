@@ -1,6 +1,7 @@
 package control
 
 import (
+    "context"
     "crypto/rsa"
     "crypto/x509"
     "database/sql"
@@ -24,12 +25,28 @@ func normalizePlatformURL(raw string) (string, error) {
     return raw, nil
 }
 
+func (s *Server) publicPlatformConfig(ctx context.Context) (bool, bool, error) {
+	registrationEnabled, detailedErrorsEnabled := true, true
+	err := s.db.conn.QueryRowContext(ctx, `SELECT registration_enabled, detailed_errors_enabled FROM platform_settings WHERE id=1`).Scan(&registrationEnabled, &detailedErrorsEnabled)
+	if err == sql.ErrNoRows { return registrationEnabled, detailedErrorsEnabled, nil }
+	if err != nil { return false, false, err }
+	return registrationEnabled, detailedErrorsEnabled, nil
+}
+
+func (s *Server) handlePublicConfig(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet { http.Error(w, "method not allowed", http.StatusMethodNotAllowed); return }
+	registrationEnabled, detailedErrorsEnabled, err := s.publicPlatformConfig(r.Context())
+	if err != nil { apiError(w, shared.ErrInternal("could not load public platform configuration")); return }
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "registration_enabled": registrationEnabled, "detailed_errors_enabled": detailedErrorsEnabled})
+}
+
 func (s *Server) handleAdminPlatformSettings(w http.ResponseWriter, r *http.Request) {
     switch r.Method {
     case http.MethodGet:
         var publicURL, clientID, cloudflareAuthMethod, githubAppID, githubAppSlug string
         var nonce, ciphertext, githubNonce, githubCiphertext []byte
-        err := s.db.conn.QueryRowContext(r.Context(), `SELECT public_url,cloudflare_oauth_client_id,cloudflare_oauth_token_auth_method,cloudflare_oauth_secret_nonce,cloudflare_oauth_secret_ciphertext,github_app_id,github_app_slug,github_app_private_key_nonce,github_app_private_key_ciphertext FROM platform_settings WHERE id=1`).Scan(&publicURL,&clientID,&cloudflareAuthMethod,&nonce,&ciphertext,&githubAppID,&githubAppSlug,&githubNonce,&githubCiphertext)
+        registrationEnabled, detailedErrorsEnabled := true, true
+        err := s.db.conn.QueryRowContext(r.Context(), `SELECT public_url,cloudflare_oauth_client_id,cloudflare_oauth_token_auth_method,cloudflare_oauth_secret_nonce,cloudflare_oauth_secret_ciphertext,github_app_id,github_app_slug,github_app_private_key_nonce,github_app_private_key_ciphertext,registration_enabled,detailed_errors_enabled FROM platform_settings WHERE id=1`).Scan(&publicURL,&clientID,&cloudflareAuthMethod,&nonce,&ciphertext,&githubAppID,&githubAppSlug,&githubNonce,&githubCiphertext,&registrationEnabled,&detailedErrorsEnabled)
         if err != nil && err != sql.ErrNoRows { apiError(w, shared.ErrInternal("could not load platform settings")); return }
         if publicURL == "" { publicURL = strings.TrimRight(strings.TrimSpace(os.Getenv("YEVQO_PUBLIC_URL")), "/") }
         if clientID == "" { clientID = strings.TrimSpace(os.Getenv("YEVQO_CLOUDFLARE_OAUTH_CLIENT_ID")) }
@@ -41,7 +58,7 @@ func (s *Server) handleAdminPlatformSettings(w http.ResponseWriter, r *http.Requ
         base, _ := normalizePlatformURL(publicURL)
         callback := ""
         if base != "" { callback = base + "/oauth/cloudflare/callback" }
-        writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"public_url":publicURL,"callback_url":callback,"cloudflare_oauth_client_id":clientID,"cloudflare_oauth_token_auth_method":cloudflareAuthMethod,"cloudflare_oauth_secret_set":len(nonce)>0 && len(ciphertext)>0,"github_app_id":githubAppID,"github_app_slug":githubAppSlug,"github_app_private_key_set":githubKeySet,"github_app_configured":githubAppID!="" && githubAppSlug!="" && githubKeySet})
+        writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"public_url":publicURL,"callback_url":callback,"cloudflare_oauth_client_id":clientID,"cloudflare_oauth_token_auth_method":cloudflareAuthMethod,"cloudflare_oauth_secret_set":len(nonce)>0 && len(ciphertext)>0,"github_app_id":githubAppID,"github_app_slug":githubAppSlug,"github_app_private_key_set":githubKeySet,"github_app_configured":githubAppID!="" && githubAppSlug!="" && githubKeySet,"registration_enabled":registrationEnabled,"detailed_errors_enabled":detailedErrorsEnabled})
     case http.MethodPut:
         var in struct {
             PublicURL string `json:"public_url"`
@@ -53,6 +70,8 @@ func (s *Server) handleAdminPlatformSettings(w http.ResponseWriter, r *http.Requ
             GitHubAppSlug string `json:"github_app_slug"`
             GitHubPrivateKey string `json:"github_app_private_key"`
             ClearGitHubPrivateKey bool `json:"clear_github_app_private_key"`
+            RegistrationEnabled *bool `json:"registration_enabled"`
+            DetailedErrorsEnabled *bool `json:"detailed_errors_enabled"`
         }
         if err:=decodeJSON(r,&in); err!=nil { apiError(w,shared.ErrBadRequest("invalid platform settings")); return }
         publicURL,err:=normalizePlatformURL(in.PublicURL); if err!=nil { apiError(w,err); return }
@@ -93,10 +112,14 @@ func (s *Server) handleAdminPlatformSettings(w http.ResponseWriter, r *http.Requ
             _ = s.db.conn.QueryRowContext(r.Context(), `SELECT github_app_private_key_nonce,github_app_private_key_ciphertext FROM platform_settings WHERE id=1`).Scan(&githubNonce,&githubCiphertext)
         }
         if in.ClearGitHubPrivateKey { githubNonce=nil; githubCiphertext=nil }
-        _,err=s.db.conn.ExecContext(r.Context(), `INSERT INTO platform_settings(id,public_url,cloudflare_oauth_client_id,cloudflare_oauth_token_auth_method,cloudflare_oauth_secret_nonce,cloudflare_oauth_secret_ciphertext,github_app_id,github_app_slug,github_app_private_key_nonce,github_app_private_key_ciphertext) VALUES(1,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE public_url=VALUES(public_url),cloudflare_oauth_client_id=VALUES(cloudflare_oauth_client_id),cloudflare_oauth_token_auth_method=VALUES(cloudflare_oauth_token_auth_method),cloudflare_oauth_secret_nonce=VALUES(cloudflare_oauth_secret_nonce),cloudflare_oauth_secret_ciphertext=VALUES(cloudflare_oauth_secret_ciphertext),github_app_id=VALUES(github_app_id),github_app_slug=VALUES(github_app_slug),github_app_private_key_nonce=VALUES(github_app_private_key_nonce),github_app_private_key_ciphertext=VALUES(github_app_private_key_ciphertext)`,publicURL,in.ClientID,in.CloudflareAuthMethod,nullableBytes(nonce),nullableBytes(ciphertext),in.GitHubAppID,in.GitHubAppSlug,nullableBytes(githubNonce),nullableBytes(githubCiphertext))
+        registrationEnabled, detailedErrorsEnabled := true, true
+        _ = s.db.conn.QueryRowContext(r.Context(), `SELECT registration_enabled,detailed_errors_enabled FROM platform_settings WHERE id=1`).Scan(&registrationEnabled,&detailedErrorsEnabled)
+        if in.RegistrationEnabled != nil { registrationEnabled = *in.RegistrationEnabled }
+        if in.DetailedErrorsEnabled != nil { detailedErrorsEnabled = *in.DetailedErrorsEnabled }
+        _,err=s.db.conn.ExecContext(r.Context(), `INSERT INTO platform_settings(id,public_url,cloudflare_oauth_client_id,cloudflare_oauth_token_auth_method,cloudflare_oauth_secret_nonce,cloudflare_oauth_secret_ciphertext,github_app_id,github_app_slug,github_app_private_key_nonce,github_app_private_key_ciphertext,registration_enabled,detailed_errors_enabled) VALUES(1,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE public_url=VALUES(public_url),cloudflare_oauth_client_id=VALUES(cloudflare_oauth_client_id),cloudflare_oauth_token_auth_method=VALUES(cloudflare_oauth_token_auth_method),cloudflare_oauth_secret_nonce=VALUES(cloudflare_oauth_secret_nonce),cloudflare_oauth_secret_ciphertext=VALUES(cloudflare_oauth_secret_ciphertext),github_app_id=VALUES(github_app_id),github_app_slug=VALUES(github_app_slug),github_app_private_key_nonce=VALUES(github_app_private_key_nonce),github_app_private_key_ciphertext=VALUES(github_app_private_key_ciphertext),registration_enabled=VALUES(registration_enabled),detailed_errors_enabled=VALUES(detailed_errors_enabled)`,publicURL,in.ClientID,in.CloudflareAuthMethod,nullableBytes(nonce),nullableBytes(ciphertext),in.GitHubAppID,in.GitHubAppSlug,nullableBytes(githubNonce),nullableBytes(githubCiphertext),registrationEnabled,detailedErrorsEnabled)
         if err!=nil { apiError(w,shared.ErrInternal("could not save platform settings")); return }
         callback:=publicURL+"/oauth/cloudflare/callback"
-        writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"public_url":publicURL,"callback_url":callback,"cloudflare_oauth_client_id":in.ClientID,"cloudflare_oauth_token_auth_method":in.CloudflareAuthMethod,"cloudflare_oauth_secret_set":len(nonce)>0 && len(ciphertext)>0,"github_app_id":in.GitHubAppID,"github_app_slug":in.GitHubAppSlug,"github_app_private_key_set":len(githubNonce)>0 && len(githubCiphertext)>0,"github_app_configured":in.GitHubAppID!="" && in.GitHubAppSlug!="" && len(githubNonce)>0 && len(githubCiphertext)>0})
+        writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"public_url":publicURL,"callback_url":callback,"cloudflare_oauth_client_id":in.ClientID,"cloudflare_oauth_token_auth_method":in.CloudflareAuthMethod,"cloudflare_oauth_secret_set":len(nonce)>0 && len(ciphertext)>0,"github_app_id":in.GitHubAppID,"github_app_slug":in.GitHubAppSlug,"github_app_private_key_set":len(githubNonce)>0 && len(githubCiphertext)>0,"github_app_configured":in.GitHubAppID!="" && in.GitHubAppSlug!="" && len(githubNonce)>0 && len(githubCiphertext)>0,"registration_enabled":registrationEnabled,"detailed_errors_enabled":detailedErrorsEnabled})
     default:
         http.Error(w,"method not allowed",http.StatusMethodNotAllowed)
     }

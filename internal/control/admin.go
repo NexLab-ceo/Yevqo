@@ -143,7 +143,12 @@ func (s *Server) handleAdminBlock(w http.ResponseWriter, r *http.Request, userID
 
 func (s *Server) handleAdminSetPlan(w http.ResponseWriter, r *http.Request, userID int64) {
 	var in struct { Plan string `json:"plan"` }
-	if err := decodeJSON(r, &in); err != nil || (in.Plan != shared.UserFree && in.Plan != shared.UserPro && in.Plan != shared.UserAdvanced) {
+	if err := decodeJSON(r, &in); err != nil {
+		apiError(w, shared.ErrBadRequest("invalid plan request"))
+		return
+	}
+	in.Plan = strings.ToLower(strings.TrimSpace(in.Plan))
+	if in.Plan != shared.UserFree && in.Plan != shared.UserPro && in.Plan != shared.UserAdvanced {
 		apiError(w, shared.ErrBadRequest("plan must be free, pro or advanced"))
 		return
 	}
@@ -153,26 +158,41 @@ func (s *Server) handleAdminSetPlan(w http.ResponseWriter, r *http.Request, user
 		apiError(w, shared.ErrBadRequest("the primary administrator account always has unlimited access"))
 		return
 	}
+	tx, err := s.db.conn.BeginTx(r.Context(), nil)
+	if err != nil { apiError(w, shared.ErrInternal("could not begin account plan update")); return }
+	defer tx.Rollback()
+	var currentStatus string
+	if err := tx.QueryRowContext(r.Context(), `SELECT status FROM users WHERE id=? FOR UPDATE`, userID).Scan(&currentStatus); err != nil {
+		apiError(w, shared.ErrNotFound("account not found"))
+		return
+	}
+	if currentStatus == shared.UserBlocked {
+		apiError(w, shared.ErrConflict("blocked accounts cannot change plans"))
+		return
+	}
 	var apiEnabled bool
-	if planErr := s.db.conn.QueryRowContext(r.Context(), `SELECT api_enabled FROM subscription_plans WHERE code=?`, in.Plan).Scan(&apiEnabled); planErr != nil {
+	if err := tx.QueryRowContext(r.Context(), `SELECT api_enabled FROM subscription_plans WHERE code=?`, in.Plan).Scan(&apiEnabled); err != nil {
 		apiError(w, shared.ErrInternal("could not load target plan entitlements"))
 		return
 	}
-	res, err := s.db.conn.ExecContext(r.Context(), `UPDATE users SET status=? WHERE id=? AND status<>'blocked'`, in.Plan, userID)
-	if err != nil { apiError(w, shared.ErrInternal("could not update account plan")); return }
-	changed, _ := res.RowsAffected()
-	if changed == 0 {
-		apiError(w, shared.ErrConflict("account is blocked or plan is unchanged"))
-		return
+	if currentStatus != in.Plan {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE users SET status=? WHERE id=?`, in.Plan, userID); err != nil {
+			apiError(w, shared.ErrInternal("could not update account plan"))
+			return
+		}
 	}
 	if !apiEnabled {
-		if _, revokeErr := s.db.conn.ExecContext(r.Context(), `UPDATE api_keys SET revoked_at=UTC_TIMESTAMP() WHERE user_id=? AND revoked_at IS NULL`, userID); revokeErr != nil {
+		if _, err := tx.ExecContext(r.Context(), `UPDATE api_keys SET revoked_at=UTC_TIMESTAMP() WHERE user_id=? AND revoked_at IS NULL`, userID); err != nil {
 			apiError(w, shared.ErrInternal("plan changed but API keys could not be revoked"))
 			return
 		}
 	}
-	s.logAdminAction(r, "account_plan_changed", userID)
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok":true,"plan":in.Plan})
+	if err := tx.Commit(); err != nil {
+		apiError(w, shared.ErrInternal("could not commit account plan update"))
+		return
+	}
+	if currentStatus != in.Plan { s.logAdminAction(r, "account_plan_changed", userID) }
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "plan": in.Plan, "unchanged": currentStatus == in.Plan})
 }
 
 func (s *Server) handleAdminUnblock(w http.ResponseWriter, r *http.Request, userID int64) {

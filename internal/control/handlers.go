@@ -89,6 +89,10 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	registrationEnabled, _, configErr := s.publicPlatformConfig(r.Context())
+	if configErr != nil { apiError(w, shared.ErrInternal("could not check registration availability")); return }
+	if !registrationEnabled { apiError(w, shared.ErrForbidden("new account registration is currently disabled")); return }
+
 	var req registerRequest
 	if err := decodeJSON(r, &req); err != nil {
 		apiError(w, shared.ErrBadRequest("invalid json: "+err.Error()))

@@ -7,6 +7,7 @@
     import Button from '$lib/components/Button.svelte';
     import Card from '$lib/components/Card.svelte';
     import { adminErrorMode, initializeAdminErrorMode } from '$lib/admin-error-mode.js';
+    import { setPublicConfig } from '$lib/api.js';
 
     let loading = true;
     let adminError = null;
@@ -28,7 +29,7 @@
     let subscriptionPlans = [];
     let subscriptionsLoading = false;
     let subscriptionsSaving = false;
-    let platform = { public_url: '', cloudflare_oauth_client_id: '', cloudflare_oauth_token_auth_method: 'client_secret_post', cloudflare_oauth_secret_set: false, cloudflare_oauth_client_secret: '', clear_cloudflare_oauth_secret: false, callback_url: '', github_app_configured: false, github_app_id: '', github_app_slug: '', github_app_private_key_set: false, github_app_private_key: '', clear_github_app_private_key: false };
+    let platform = { public_url: '', cloudflare_oauth_client_id: '', cloudflare_oauth_token_auth_method: 'client_secret_post', cloudflare_oauth_secret_set: false, cloudflare_oauth_client_secret: '', clear_cloudflare_oauth_secret: false, callback_url: '', github_app_configured: false, github_app_id: '', github_app_slug: '', github_app_private_key_set: false, github_app_private_key: '', clear_github_app_private_key: false, registration_enabled: true, detailed_errors_enabled: true };
 
     // Загружаем статистику и пользователей.
     onMount(async () => {
@@ -133,11 +134,14 @@
             github_app_id: platform.github_app_id,
             github_app_slug: platform.github_app_slug,
             github_app_private_key: platform.github_app_private_key,
-            clear_github_app_private_key: !!platform.clear_github_app_private_key
+            clear_github_app_private_key: !!platform.clear_github_app_private_key,
+            registration_enabled: !!platform.registration_enabled,
+            detailed_errors_enabled: !!platform.detailed_errors_enabled
         });
         platformSaving = false;
         if (!res.ok) { reportAdminError('Не удалось сохранить настройки платформы', res); return; }
         platform = { ...platform, ...res.data, cloudflare_oauth_client_secret: '', clear_cloudflare_oauth_secret: false, github_app_private_key: '', clear_github_app_private_key: false };
+        setPublicConfig(res.data);
         notify('Настройки платформы сохранены', 'success');
     }
 
@@ -236,6 +240,14 @@
         <div class="platform-settings">
             <div class="section-header"><h2 class="section-title">Основные параметры</h2><Button size="sm" on:click={loadPlatformSettings} disabled={platformLoading}>Обновить</Button></div>
             {#if platformLoading}<div class="empty">Загрузка настроек…</div>{:else}
+                <Card>
+                    <h3>Регистрация и диагностика</h3>
+                    <label class="checkbox-line"><input type="checkbox" bind:checked={platform.registration_enabled} /> Разрешить регистрацию новых аккаунтов</label>
+                    <p class="setting-help">Если выключить, новые аккаунты нельзя будет создать ни через форму, ни напрямую через API. Существующие аккаунты продолжат работать.</p>
+                    <label class="checkbox-line"><input type="checkbox" bind:checked={platform.detailed_errors_enabled} /> Ошибки: Полная диагностика</label>
+                    <p class="setting-help">{platform.detailed_errors_enabled ? 'Подробности ошибок включены на всём сайте.' : 'На всём сайте будут показываться обобщённые ошибки без технических подробностей.'} Секреты и токены не включаются в диагностику.</p>
+                    <div class="setting-actions"><Button on:click={savePlatformSettings} disabled={platformSaving}>{platformSaving ? 'Сохранение…' : 'Сохранить настройки'}</Button></div>
+                </Card>
                 <Card>
                     <h3>Публичный адрес Yevqo</h3>
                     <p class="setting-help">Базовый HTTPS URL Control Plane. Используется для callback и внешних интеграций.</p>

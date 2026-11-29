@@ -1,6 +1,7 @@
 <script>
+    import { onMount } from 'svelte';
     import { goto } from '$app/navigation';
-    import { login } from '$lib/api.js';
+    import { login, getPublicConfig } from '$lib/api.js';
     import { user } from '$lib/stores.js';
     import Button from '$lib/components/Button.svelte';
 
@@ -8,6 +9,12 @@
     let password = '';
     let error = '';
     let loading = false;
+    let registrationEnabled = true;
+
+    onMount(async () => {
+        const config = await getPublicConfig();
+        if (config.ok) registrationEnabled = config.data?.registration_enabled !== false;
+    });
 
     // The shared layout restores the session before rendering this route.
     $: if ($user) goto('/overview');
@@ -73,10 +80,12 @@
             </Button>
         </form>
 
+        {#if registrationEnabled}
         <div class="auth-footer">
             Нет аккаунта?
             <a href="/register" class="auth-link">Зарегистрироваться</a>
         </div>
+        {/if}
     </div>
 </div>
 
