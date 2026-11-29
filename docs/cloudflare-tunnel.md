@@ -109,3 +109,6 @@ Stopping a website process does not stop its tunnel connector; the connector rem
 6. Remove the managed route before changing the hostname or disconnecting the Cloudflare API integration. Deleting a site or unpairing its device also removes its managed routes first; the operation is blocked if Cloudflare cleanup fails.
 
 OAuth or an API token authorizes Cloudflare configuration. OAuth access and refresh tokens are encrypted and refreshed by the Control Plane. The Tunnel token is separate: the API token authorizes Cloudflare configuration, while the Tunnel token authenticates the Agent connector. The Tunnel token is never sent to the route API. Existing unrelated ingress rules are preserved. Only the matching Yevqo-managed hostname and CNAME are removed when you remove a route. Workspace members must ask the workspace owner to configure Cloudflare.
+
+
+For Agent-side Termux execution failures, including pkg EACCES and cloudflared startup, see the [troubleshooting handbook](troubleshooting.md).
