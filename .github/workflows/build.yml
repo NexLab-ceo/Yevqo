@@ -70,6 +70,8 @@ jobs:
       - name: Validate setup and updater scripts
         run: |
           bash -n packaging/install-agent.sh
+          grep -Fq 'https://yevqo.cc.cd/install.sh' internal/control/device_pairing.go
+          ! grep -Fq 'raw.githubusercontent.com/NexLab-ceo/Yevqo/main/packaging/install-agent.sh' internal/control/device_pairing.go
           bash -n packaging/setup-agent.sh
           bash -n packaging/setup-control.sh
           bash -n packaging/setup-all.sh
