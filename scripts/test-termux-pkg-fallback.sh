@@ -5,8 +5,11 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/pkg" <<'PKG'
-#!/bin/sh
-printf '<%s>\n' "$@"
+#!/usr/bin/env bash
+set -euo pipefail
+args=("$@")
+[[ "${#args[@]}" -eq 3 ]]
+printf '<%s>\n' "${args[@]}"
 PKG
 chmod 700 "$TMP/bin/pkg"
 PATH="$TMP/bin:$PATH"
