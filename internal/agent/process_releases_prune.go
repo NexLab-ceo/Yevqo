@@ -115,6 +115,6 @@ func (m *ProcessManager) PruneSiteReleases(siteID string, keep int) ([]string, e
 }
 
 func execGitCommitDate(path string) (string, error) {
-	out, err := exec.Command("git", "-C", path, "show", "-s", "--format=%cI", "HEAD").Output()
+	out, err := gitCommand("-C", path, "show", "-s", "--format=%cI", "HEAD").Output()
 	return strings.TrimSpace(string(out)), err
 }
