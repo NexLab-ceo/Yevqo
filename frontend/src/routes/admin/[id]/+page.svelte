@@ -145,10 +145,6 @@
                 <div class="info-value mono">{user.referred_by || '—'}</div>
             </div>
             <div class="info-item">
-                <div class="info-label">Лимит устройств</div>
-                <div class="info-value mono">{user.is_admin || user.max_devices >= 1000000000 ? 'Без ограничений' : `${user.max_devices} подключённых Agent`}</div>
-            </div>
-            <div class="info-item">
                 <div class="info-label">Создан</div>
                 <div class="info-value mono">{new Date(user.created_at).toLocaleString()}</div>
             </div>

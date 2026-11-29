@@ -74,30 +74,14 @@ type User struct {
 	LastSeen     *time.Time `json:"last_seen,omitempty"`
 }
 
-// DeviceLimitFor returns the effective phone allowance for an account.
-// Free is intentionally capped at one phone; referral bonuses never bypass it.
-func DeviceLimitFor(status string, maxDevices, bonusDevices int) int {
-	if status == UserFree { return 1 }
-	if status == UserPro || status == UserAdvanced { return int(^uint(0) >> 1) }
-	limit := maxDevices + bonusDevices
-	if limit < 1 { return 1 }
-	return limit
-}
+// DeviceLimitFor is retained for API compatibility; device count is not capped.
+func DeviceLimitFor(status string, maxDevices, bonusDevices int) int { return int(^uint(0) >> 1) }
 
-// DeviceLimitForPlan applies the editable catalog limit. A value of -1 means unlimited.
-func DeviceLimitForPlan(status string, planLimit, maxDevices, bonusDevices int) int {
-	if planLimit < 0 { return int(^uint(0) >> 1) }
-	limit := planLimit
-	if status != UserFree { limit += bonusDevices }
-	if limit < 1 { return 1 }
-	return limit
-}
+// DeviceLimitForPlan is retained for API compatibility; plans do not cap devices.
+func DeviceLimitForPlan(status string, planLimit, maxDevices, bonusDevices int) int { return int(^uint(0) >> 1) }
 
-// MaxDevicesTotal — сколько телефонов можно подключить по тарифу.
-func (u *User) MaxDevicesTotal() int {
-	if u.IsAdmin { return int(^uint(0) >> 1) }
-	return DeviceLimitFor(u.Status, u.MaxDevices, u.BonusDevices)
-}
+// MaxDevicesTotal returns the effectively unlimited device allowance.
+func (u *User) MaxDevicesTotal() int { return int(^uint(0) >> 1) }
 
 // ============================================================
 // УСТРОЙСТВО
@@ -109,6 +93,7 @@ type Device struct {
 	UserID       int64      `json:"user_id"`
 	DeviceID     string     `json:"device_id"`       // UUID от агента (постоянный)
 	Hostname     string     `json:"hostname"`
+	DisplayName  string     `json:"display_name,omitempty"`
 	TailscaleIP  string     `json:"tailscale_ip"`
 	AgentVersion string     `json:"agent_version"`
 	Platform     string     `json:"platform,omitempty"`

@@ -136,6 +136,9 @@ export async function listDevices(projectId = '') {
 export async function getDevice(id) {
     return request('GET', `/api/devices/${id}`);
 }
+export async function renameDevice(id, displayName) {
+    return request('PATCH', `/api/devices/${id}`, { display_name: displayName });
+}
 
 export async function deleteDevice(id) {
     return request('DELETE', `/api/devices/${id}`);

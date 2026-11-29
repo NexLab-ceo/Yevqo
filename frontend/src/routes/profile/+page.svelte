@@ -44,7 +44,7 @@
 </script>
 <div class="page-header"><div><div class="eyebrow">ACCOUNT</div><h1 class="page-title">Профиль</h1><p class="page-desc">Данные аккаунта, безопасность и реферальная программа.</p></div></div>
 {#if $user}
-<section class="panel"><h2>Account details</h2><div class="details"><div><small>Username</small><strong>{$user.username}</strong></div><div><small>Email</small><strong>{$user.email}</strong></div><div><small>Plan status</small><strong>{$user.is_admin?"Administrator":statusLabel($user.status)}</strong></div><div><small>Device limit</small><strong>{$user.max_devices>=1000000000?"Без ограничений":$user.max_devices}</strong></div></div></section>
+<section class="panel"><h2>Account details</h2><div class="details"><div><small>Username</small><strong>{$user.username}</strong></div><div><small>Email</small><strong>{$user.email}</strong></div><div><small>Plan status</small><strong>{$user.is_admin?"Administrator":statusLabel($user.status)}</strong></div></div></section>
 <section class="panel plans-panel">
  <div class="plans-heading"><div><h2>Подписки Yevqo</h2><p>Выбери уровень возможностей платформы. Все цены указаны за месяц.</p></div><span class="current-plan">Текущий план: {$user.is_admin?'Administrator':statusLabel($user.status)}</span></div>
  {#if subscriptionPlans.length}

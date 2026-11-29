@@ -2,7 +2,6 @@ package control
 
 import (
 	"context"
-	"database/sql"
 	"net/http"
 	"sort"
 	"strings"
@@ -91,13 +90,8 @@ func (s *Server) handleAdminSubscriptions(w http.ResponseWriter, r *http.Request
 }
 
 func (s *Server) effectiveDeviceLimit(ctx context.Context, user *shared.User) (int,error) {
-	if user==nil { return 1,shared.ErrUnauthorized("not logged in") }
-	if user.Username==s.adminUsername { return int(^uint(0)>>1),nil }
-	var configured int
-	err:=s.db.conn.QueryRowContext(ctx,`SELECT max_agents FROM subscription_plans WHERE code=?`,user.Status).Scan(&configured)
-	if err==sql.ErrNoRows { return shared.DeviceLimitFor(user.Status,user.MaxDevices,user.BonusDevices),nil }
-	if err!=nil { return 1,err }
-	return shared.DeviceLimitForPlan(user.Status,configured,user.MaxDevices,user.BonusDevices),nil
+	if user == nil { return 1, shared.ErrUnauthorized("not logged in") }
+	return int(^uint(0) >> 1), nil
 }
 
 

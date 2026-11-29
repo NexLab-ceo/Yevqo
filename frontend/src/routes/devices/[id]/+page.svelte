@@ -4,13 +4,15 @@
     import { locale } from '$lib/i18n.js';
     import { page } from '$app/stores';
     import { goto } from '$app/navigation';
-    import { getDevice, deleteDevice, sendCommand, listLogs, refreshDeviceMetrics } from '$lib/api.js';
+    import { getDevice, deleteDevice, renameDevice, sendCommand, listLogs, refreshDeviceMetrics } from '$lib/api.js';
     import { notify } from '$lib/stores.js';
     import Button from '$lib/components/Button.svelte';
     import StatusDot from '$lib/components/StatusDot.svelte';
     import Modal from '$lib/components/Modal.svelte';
 
     let device = null;
+    let displayNameInput = '';
+    let renameBusy = false;
     let activeTab='overview',deviceLogs=[],logsLoading=false;
     $: ru=$locale!=='en';
     let online = false;
@@ -40,11 +42,24 @@
             return;
         }
         device = res.data.device;
+        displayNameInput = device.display_name || device.hostname || '';
         online = res.data.online;
         if(online){await Promise.all([refreshMetrics(),loadDiagnostics()]);}
     }
 
     async function selectTab(tab){activeTab=tab;if(tab==='activity'&&!deviceLogs.length){logsLoading=true;const r=await listLogs(100);if(r.ok)deviceLogs=(r.data.logs||[]).filter(x=>x.device===device?.hostname);else notify(r.error||'Could not load device activity','error');logsLoading=false}}
+
+    async function saveDeviceName() {
+        const name = displayNameInput.trim();
+        if (!name || name.length > 80) { notify(ru ? 'Название должно содержать от 1 до 80 символов' : 'Name must contain 1–80 characters', 'error'); return; }
+        renameBusy = true;
+        const res = await renameDevice(device.id, name);
+        renameBusy = false;
+        if (!res.ok) { notify(res.error || 'Не удалось переименовать устройство', 'error'); return; }
+        device = res.data.device;
+        displayNameInput = device.display_name || name;
+        notify(ru ? 'Название устройства сохранено' : 'Device name saved', 'success');
+    }
 
     // Отвязка устройства.
     async function confirmDelete() {
@@ -65,7 +80,7 @@
     <!-- Header -->
     <div class="page-header">
         <div>
-            <h1 class="page-title">{device.hostname || 'Устройство'}</h1>
+            <h1 class="page-title">{device.display_name || device.hostname || 'Устройство'}</h1>
             <p class="page-desc">
                 {device.device_id.slice(0, 8)} · {device.tailscale_ip || 'без IP'}
             </p>
@@ -131,7 +146,7 @@
     {:else if activeTab==='activity'}
       <section class="panel device-tab-panel"><h2>{ru?'Активность устройства':'Device activity'}</h2>{#if logsLoading}<div class="empty">{ru?'Загрузка…':'Loading…'}</div>{:else if deviceLogs.length}{#each deviceLogs as event}<div class="device-log-row"><strong>{String(event.action||'event').replaceAll('_',' ')}</strong><small>{event.created_at?formatDate(event.created_at):'—'}</small><p>{typeof event.details==='string'?event.details:JSON.stringify(event.details||{})}</p></div>{/each}{:else}<div class="empty">{ru?'Событий для этого устройства пока нет.':'No activity recorded for this device yet.'}</div>{/if}</section>
     {:else}
-      <section class="panel device-tab-panel"><h2>{ru?'Настройки устройства':'Device settings'}</h2><div class="device-setting"><span>{ru?'Имя устройства':'Device name'}</span><strong>{device.hostname||'—'}</strong></div><div class="device-setting"><span>Device ID</span><strong>{device.device_id}</strong></div><div class="device-setting"><span>{ru?'Операционная система':'Operating system'}</span><strong>{device.platform||'—'} · {device.architecture||'—'}</strong></div><div class="device-setting"><span>Agent</span><strong>{device.agent_version||'—'}</strong></div><div class="device-setting"><span>IP</span><strong>{device.tailscale_ip||'—'}</strong></div><p class="settings-note">{ru?'Переименование и изменение сетевых параметров пока не поддерживаются Agent API.':'Renaming and network configuration changes are not supported by the Agent API yet.'}</p><Button variant="danger" on:click={()=>showDeleteModal=true}>{ru?'Отвязать устройство':'Unpair device'}</Button></section>
+      <section class="panel device-tab-panel"><h2>{ru?'Настройки устройства':'Device settings'}</h2><div class="device-name-editor"><label for="device-display-name">{ru?'Название устройства':'Device name'}</label><div><input id="device-display-name" class="input" bind:value={displayNameInput} maxlength="80" placeholder={device.hostname||'Android device'} /><Button size="sm" disabled={renameBusy||!displayNameInput.trim()} on:click={saveDeviceName}>{renameBusy?(ru?'Сохранение…':'Saving…'):(ru?'Сохранить название':'Save name')}</Button></div></div><div class="device-setting"><span>Device ID</span><strong>{device.device_id}</strong></div><div class="device-setting"><span>{ru?'Операционная система':'Operating system'}</span><strong>{device.platform||'—'} · {device.architecture||'—'}</strong></div><div class="device-setting"><span>Agent</span><strong>{device.agent_version||'—'}</strong></div><div class="device-setting"><span>IP</span><strong>{device.tailscale_ip||'—'}</strong></div><p class="settings-note">{ru?'Название хранится в Yevqo и не сбрасывается при переподключении устройства.':'The custom name is stored in Yevqo and remains after reconnecting the Agent.'}</p><Button variant="danger" on:click={()=>showDeleteModal=true}>{ru?'Отвязать устройство':'Unpair device'}</Button></section>
     {/if}
     <!-- Модалка: удаление -->
     <Modal open={showDeleteModal} title="Отвязать устройство?" onClose={() => showDeleteModal = false}>
@@ -150,7 +165,7 @@
 .agent-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.agent-log{margin-top:12px;padding:12px;max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg-base);border:1px solid var(--border);border-radius:8px;color:var(--text-muted);font:9px/1.6 var(--mono)}
 .device-info-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}.info-card,.device-section{min-width:0;background:var(--bg-card);border:1px solid var(--border);border-radius:11px;padding:14px}.info-label,.resource-tile>span{font-size:8px;letter-spacing:.1em;font-weight:750;color:var(--text-muted)}.info-value{display:block;margin:9px 0 4px;font-size:18px;letter-spacing:-.03em;color:var(--text-main)}.info-card small{display:block;font-size:9px;color:var(--text-muted);margin-bottom:8px}.mono{font-family:var(--mono)}.device-section{margin:12px 0}.resource-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-top:13px}.resource-tile{padding:12px;border:1px solid var(--border);border-radius:8px;background:var(--bg-base);min-width:0}.resource-tile strong{display:block;margin:8px 0;font-size:14px;overflow-wrap:anywhere}.resource-tile small{font-size:8px;color:var(--text-muted)}.meter{height:4px;background:var(--bg-elevated);border-radius:5px;overflow:hidden}.meter i{display:block;height:100%;background:var(--accent);border-radius:5px;max-width:100%}.package-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}.package-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px;border:1px solid var(--border);border-radius:8px;font-size:10px}.package-row strong{font-size:9px;color:var(--text-muted);font-weight:500;text-align:right;overflow-wrap:anywhere}.ports-list{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0}.port-chip{padding:5px 8px;border:1px solid var(--border);border-radius:6px;color:var(--accent);font:9px var(--mono)}.port-check{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.port-check input{max-width:170px}.port-open{font-size:9px;color:var(--accent)}.port-closed,.muted{font-size:9px;color:var(--text-muted)}.section-header{display:flex;align-items:center;justify-content:space-between;gap:10px}.section-header .page-desc{margin-top:4px}
 @media(max-width:760px){.device-info-grid{grid-template-columns:1fr 1fr}.resource-grid{grid-template-columns:1fr 1fr}}@media(max-width:480px){.device-info-grid,.resource-grid,.package-grid{grid-template-columns:1fr}}
-.device-tabs{display:flex;gap:4px;overflow-x:auto;padding:4px;margin-bottom:14px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card)}.device-tabs button{padding:7px 10px;white-space:nowrap;border:0;border-radius:6px;background:transparent;color:var(--text-muted);font-size:10px}.device-tabs button.active{background:var(--bg-elevated);color:var(--accent)}.device-tab-panel{padding:16px}.device-tab-panel h2{font-size:13px;margin-bottom:10px}.device-tab-panel p,.settings-note{font-size:10px;color:var(--text-muted);line-height:1.6}.device-tab-link{display:inline-block;margin-top:10px;color:var(--accent);font-size:10px}.device-log-row,.device-setting{padding:10px 0;border-bottom:1px solid var(--border)}.device-log-row{display:grid;gap:4px}.device-log-row strong,.device-setting strong{font-size:10px}.device-log-row small,.device-setting span{font-size:9px;color:var(--text-muted)}.device-log-row p{overflow-wrap:anywhere}.device-setting{display:flex;justify-content:space-between;gap:12px}.settings-note{margin:12px 0}
+.device-tabs{display:flex;gap:4px;overflow-x:auto;padding:4px;margin-bottom:14px;border:1px solid var(--border);border-radius:8px;background:var(--bg-card)}.device-tabs button{padding:7px 10px;white-space:nowrap;border:0;border-radius:6px;background:transparent;color:var(--text-muted);font-size:10px}.device-tabs button.active{background:var(--bg-elevated);color:var(--accent)}.device-tab-panel{padding:16px}.device-tab-panel h2{font-size:13px;margin-bottom:10px}.device-tab-panel p,.settings-note{font-size:10px;color:var(--text-muted);line-height:1.6}.device-tab-link{display:inline-block;margin-top:10px;color:var(--accent);font-size:10px}.device-log-row,.device-setting{padding:10px 0;border-bottom:1px solid var(--border)}.device-log-row{display:grid;gap:4px}.device-log-row strong,.device-setting strong{font-size:10px}.device-log-row small,.device-setting span{font-size:9px;color:var(--text-muted)}.device-log-row p{overflow-wrap:anywhere}.device-name-editor{display:grid;gap:8px;margin:10px 0 16px}.device-name-editor label{font-size:10px;color:var(--text-muted)}.device-name-editor>div{display:flex;gap:8px}.device-name-editor input{flex:1;min-width:0}.device-setting{display:flex;justify-content:space-between;gap:12px}.settings-note{margin:12px 0}
     .header-actions {
         display: flex;
         align-items: center;

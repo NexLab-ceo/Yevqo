@@ -364,9 +364,7 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 			out = append(out, deviceView{Device:d, SiteCount:len(sites), WorkspaceOwnerID:ownerID, WorkspaceRole:role})
 		}
 	}
-	limit, limitErr := s.effectiveDeviceLimit(r.Context(), user)
-	if limitErr != nil { apiError(w, shared.ErrInternal("could not load current subscription device limit")); return }
-	writeJSON(w, http.StatusOK, map[string]interface{}{"ok":true,"devices":out,"limit":limit})
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok":true,"devices":out})
 }
 
 func (s *Server) handleDeviceByID(w http.ResponseWriter, r *http.Request) {
@@ -402,6 +400,12 @@ func (s *Server) handleDeviceByID(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && len(parts) == 1:
 		s.handleGetDevice(w, r, dev)
+	case r.Method == http.MethodPatch && len(parts) == 1:
+		if err := s.authorizeWorkspace(r.Context(), dev.UserID, user.ID, "device.rename"); err != nil {
+			apiError(w, err)
+			return
+		}
+		s.handleRenameDevice(w, r, dev)
 	case r.Method == http.MethodDelete && len(parts) == 1:
 		if err := s.authorizeWorkspace(r.Context(), dev.UserID, user.ID, "device.delete"); err != nil {
 			apiError(w, err)
@@ -415,6 +419,28 @@ func (s *Server) handleDeviceByID(w http.ResponseWriter, r *http.Request) {
 	default:
 		http.NotFound(w, r)
 	}
+}
+
+func (s *Server) handleRenameDevice(w http.ResponseWriter, r *http.Request, dev *shared.Device) {
+	var input struct { DisplayName string `json:"display_name"` }
+	if err := decodeJSON(r, &input); err != nil {
+		apiError(w, shared.ErrBadRequest("invalid device name payload"))
+		return
+	}
+	name := strings.TrimSpace(input.DisplayName)
+	if name == "" || len([]rune(name)) > 80 || strings.ContainsAny(name, "\r\n\x00") {
+		apiError(w, shared.ErrBadRequest("device name must contain 1–80 characters"))
+		return
+	}
+	if err := s.db.UpdateDeviceDisplayName(r.Context(), dev.ID, dev.UserID, name); err != nil {
+		apiError(w, err)
+		return
+	}
+	dev.DisplayName = name
+	if actor := UserFromContext(r.Context()); actor != nil {
+		_ = s.db.Log(r.Context(), &shared.LogEntry{UserID: shared.PtrInt64(actor.ID), DeviceID: shared.PtrInt64(dev.ID), WorkspaceOwnerID: shared.PtrInt64(dev.UserID), Action: "device_renamed", Details: map[string]interface{}{"display_name": name}, IP: clientIP(r)})
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{"ok": true, "device": dev})
 }
 
 func (s *Server) handleDeviceMetrics(w http.ResponseWriter, r *http.Request, dev *shared.Device) {

@@ -185,7 +185,7 @@ type deviceRowScanner interface { Scan(dest ...any) error }
 func scanDevice(scanner deviceRowScanner) (*shared.Device, error) {
 	var d shared.Device
 	var capabilitiesJSON []byte
-	err := scanner.Scan(&d.ID, &d.UserID, &d.DeviceID, &d.Hostname, &d.TailscaleIP,
+	err := scanner.Scan(&d.ID, &d.UserID, &d.DeviceID, &d.Hostname, &d.DisplayName, &d.TailscaleIP,
 		&d.AgentVersion, &d.Platform, &d.Architecture, &capabilitiesJSON,
 		&d.Status, &d.CreatedAt, &d.LastSeen)
 	if err != nil { return nil, err }
@@ -197,24 +197,23 @@ func scanDevice(scanner deviceRowScanner) (*shared.Device, error) {
 	return &d, nil
 }
 
-func (db *DB) UpsertDevice(ctx context.Context, d *shared.Device, unlimited bool) (*shared.Device, error) {
+func (db *DB) UpsertDevice(ctx context.Context, d *shared.Device, _ bool) (*shared.Device, error) {
 	// Serialize registrations per account. Locking the user row prevents two
 	// simultaneous first-time Agent connections from both passing the limit.
 	tx, err := db.conn.BeginTx(ctx, nil)
 	if err != nil { return nil, fmt.Errorf("begin device registration: %w", err) }
 	defer tx.Rollback()
 
-	var maxDevices, bonusDevices int
-	var accountStatus string
+	var ownerID int64
 	if err := tx.QueryRowContext(ctx,
-		`SELECT status, max_devices, bonus_devices FROM users WHERE id = ? FOR UPDATE`, d.UserID,
-	).Scan(&accountStatus, &maxDevices, &bonusDevices); err != nil {
+		`SELECT id FROM users WHERE id = ? FOR UPDATE`, d.UserID,
+	).Scan(&ownerID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) { return nil, shared.ErrNotFound("user not found") }
 		return nil, fmt.Errorf("lock device owner: %w", err)
 	}
 
 	existing, lookupErr := scanDevice(tx.QueryRowContext(ctx, `
-		SELECT id, user_id, device_id, hostname, tailscale_ip, agent_version,
+		SELECT id, user_id, device_id, hostname, display_name, tailscale_ip, agent_version,
 		       platform, architecture, capabilities, status, created_at, last_seen
 		FROM devices WHERE device_id = ? FOR UPDATE`, d.DeviceID))
 	if lookupErr != nil && !errors.Is(lookupErr, sql.ErrNoRows) {
@@ -244,26 +243,10 @@ func (db *DB) UpsertDevice(ctx context.Context, d *shared.Device, unlimited bool
 		return existing, nil
 	}
 
-	count := 0
-	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM devices WHERE user_id = ?`, d.UserID).Scan(&count); err != nil {
-		return nil, fmt.Errorf("count registered devices: %w", err)
-	}
-	limit := shared.DeviceLimitFor(accountStatus, maxDevices, bonusDevices)
-	var configuredLimit int
-	planErr := tx.QueryRowContext(ctx, `SELECT max_agents FROM subscription_plans WHERE code = ?`, accountStatus).Scan(&configuredLimit)
-	if planErr == nil {
-		limit = shared.DeviceLimitForPlan(accountStatus, configuredLimit, maxDevices, bonusDevices)
-	} else if planErr != sql.ErrNoRows {
-		return nil, fmt.Errorf("load subscription device limit: %w", planErr)
-	}
-	if !unlimited && count >= limit {
-		return nil, shared.ErrForbidden("device limit reached: your current plan allows " + strconv.Itoa(limit) + " connected phone(s); disconnect a phone or upgrade your plan")
-	}
-
 	insertResult, err := tx.ExecContext(ctx, `
-		INSERT INTO devices (user_id, device_id, hostname, tailscale_ip, agent_version, platform, architecture, capabilities, status, last_seen)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		d.UserID, d.DeviceID, d.Hostname, d.TailscaleIP, d.AgentVersion, d.Platform, d.Architecture, capabilitiesJSON, shared.DeviceOnline, now)
+		INSERT INTO devices (user_id, device_id, hostname, display_name, tailscale_ip, agent_version, platform, architecture, capabilities, status, last_seen)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		d.UserID, d.DeviceID, d.Hostname, d.DisplayName, d.TailscaleIP, d.AgentVersion, d.Platform, d.Architecture, capabilitiesJSON, shared.DeviceOnline, now)
 	if err != nil { return nil, fmt.Errorf("insert device: %w", err) }
 	d.ID, err = insertResult.LastInsertId()
 	if err != nil { return nil, fmt.Errorf("read registered device id: %w", err) }
@@ -274,7 +257,7 @@ func (db *DB) UpsertDevice(ctx context.Context, d *shared.Device, unlimited bool
 
 func (db *DB) GetDeviceByUUID(ctx context.Context, uuid string) (*shared.Device, error) {
 	query := `
-		SELECT id, user_id, device_id, hostname, tailscale_ip, agent_version,
+		SELECT id, user_id, device_id, hostname, display_name, tailscale_ip, agent_version,
 		       platform, architecture, capabilities, status, created_at, last_seen
 		FROM devices WHERE device_id = ?`
 
@@ -290,7 +273,7 @@ func (db *DB) GetDeviceByUUID(ctx context.Context, uuid string) (*shared.Device,
 
 func (db *DB) GetDeviceByID(ctx context.Context, id int64) (*shared.Device, error) {
 	query := `
-		SELECT id, user_id, device_id, hostname, tailscale_ip, agent_version,
+		SELECT id, user_id, device_id, hostname, display_name, tailscale_ip, agent_version,
 		       platform, architecture, capabilities, status, created_at, last_seen
 		FROM devices WHERE id = ?`
 
@@ -334,7 +317,7 @@ func (db *DB) WorkspaceRole(ctx context.Context, ownerID, actorID int64) (string
 
 func (db *DB) ListDevicesByUser(ctx context.Context, userID int64) ([]shared.Device, error) {
 	query := `
-		SELECT id, user_id, device_id, hostname, tailscale_ip, agent_version,
+		SELECT id, user_id, device_id, hostname, display_name, tailscale_ip, agent_version,
 		       platform, architecture, capabilities, status, created_at, last_seen
 		FROM devices WHERE user_id = ?
 		ORDER BY created_at DESC`
@@ -352,6 +335,15 @@ func (db *DB) ListDevicesByUser(ctx context.Context, userID int64) ([]shared.Dev
 		out = append(out, *d)
 	}
 	return out, rows.Err()
+}
+
+func (db *DB) UpdateDeviceDisplayName(ctx context.Context, deviceID, userID int64, displayName string) error {
+	result, err := db.conn.ExecContext(ctx, `UPDATE devices SET display_name=? WHERE id=? AND user_id=?`, displayName, deviceID, userID)
+	if err != nil { return fmt.Errorf("update device display name: %w", err) }
+	affected, err := result.RowsAffected()
+	if err != nil { return fmt.Errorf("check device display name update: %w", err) }
+	if affected == 0 { return shared.ErrNotFound("device not found") }
+	return nil
 }
 
 func (db *DB) UpdateDeviceHeartbeat(ctx context.Context, deviceID int64) error {

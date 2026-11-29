@@ -99,10 +99,10 @@
         if (subscriptionsSaving) return;
         const plans = subscriptionPlans.map(plan => {
             const price = Number(plan.price_input);
-            return { code: plan.code, price_cents: Number.isFinite(price) ? Math.round(price * 100) : -1, max_agents: Number(plan.max_agents), api_enabled: !!plan.api_enabled };
+            return { code: plan.code, price_cents: Number.isFinite(price) ? Math.round(price * 100) : -1, max_agents: -1, api_enabled: !!plan.api_enabled };
         });
-        if (plans.some(plan => plan.price_cents < 0 || !Number.isInteger(plan.max_agents))) {
-            notify('Проверь цену и лимит Agent во всех тарифах', 'error');
+        if (plans.some(plan => plan.price_cents < 0)) {
+            notify('Проверь цену во всех тарифах', 'error');
             return;
         }
         subscriptionsSaving = true;
@@ -300,9 +300,6 @@
                             <input id="price-{plan.code}" type="number" min="0" max="999999.99" step="0.01" bind:value={plan.price_input} disabled={plan.code === 'free'} />
                             {#if plan.code === 'pro' && Number(plan.price_input) === 0}<p class="setting-help">Pro временно бесплатен. Установи цену выше нуля и подключи внешний billing server, когда будешь готов включить оплату.</p>{/if}
                             {#if plan.code === 'free'}<p class="setting-help">Free остаётся бесплатным.</p>{/if}
-                            <label for="agents-{plan.code}">Подключённые Android Agent</label>
-                            <input id="agents-{plan.code}" type="number" min="-1" max="10000" step="1" bind:value={plan.max_agents} />
-                            <p class="setting-help">Укажи -1 для неограниченного количества. Допустимый диапазон: 1–10000 или -1.</p>
                             <label class="checkbox-line"><input type="checkbox" bind:checked={plan.api_enabled} /> Доступ к Yevqo REST API и API keys</label>
                         </Card>
                     {/each}
@@ -397,10 +394,6 @@
                             </div>
                         </div>
                         <div class="user-stats">
-                            <div class="user-stat">
-                                <div class="user-stat-label">Устройств</div>
-                                <div class="user-stat-value">{user.max_devices + user.bonus_devices}</div>
-                            </div>
                             <div class="user-stat">
                                 <div class="user-stat-label">Создан</div>
                                 <div class="user-stat-value">{new Date(user.created_at).toLocaleDateString()}</div>
