@@ -331,7 +331,7 @@
             </Card>
             <Card>
                 <h3>Платежи и автоматическое продление</h3>
-                <p class="setting-help">Платёжная обработка вынесена на отдельный сервер. Для включения самостоятельной оплаты настрой на сервере Yevqo переменные YEVQO_BILLING_API_URL, YEVQO_BILLING_API_SECRET и YEVQO_BILLING_WEBHOOK_SECRET, затем разверни совместимый billing API. До этого тарифы назначаются вручную. Данные банковских карт Yevqo не получает.</p>
+                <p class="setting-help">Платёжная обработка вынесена на отдельный сервер. Для включения самостоятельной оплаты настрой на сервере Yevqo переменные YEVQO_BILLING_API_URL (HTTPS origin отдельного billing API), YEVQO_BILLING_API_SECRET, YEVQO_BILLING_WEBHOOK_SECRET и YEVQO_PUBLIC_URL (публичный HTTPS origin панели), затем разверни совместимый billing API. До этого тарифы назначаются вручную. Данные банковских карт Yevqo не получает.</p>
             </Card>
         </div>
     {:else}
