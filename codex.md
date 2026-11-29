@@ -692,3 +692,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-29 — Исправлена гонка в TunnelManager: StartTunnel/StopTunnel и чтение состояния теперь защищены RWMutex. Agent может обрабатывать несколько WebSocket-команд параллельно; прежняя обычная map без синхронизации могла вызвать data race или concurrent map read/write при одновременном запуске/остановке Tunnel и обновлении статуса.
+
+
+- 2026-11-29 — Расширен общий Android/Termux EACCES слой на весь Agent runtime: добавлены context-preserving start/output/combined-output helpers с сохранением argv, Env, cwd, IO, SysProcAttr, ExtraFiles, WaitDelay и process-group cancellation. Подключены к PostgreSQL/MariaDB install/start/stop/query/roles/stats/backup/restore/TLS, site Go rebuild, Android Build Engine, scheduled tasks, Tailscale и device diagnostics. MariaDB daemon start также использует fallback и освобождает Process handle. Control Plane получил аналогичный узкий fallback для MariaDB bootstrap и dpkg-deb metadata inspection. Добавлены deterministic tests для Agent stdout/combined-output и Control Plane command fallback; документация обновлена. Это существенно расширяет покрытие EACCES, но требует Go CI и реального Termux smoke test.
