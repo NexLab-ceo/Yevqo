@@ -125,6 +125,7 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 	}
 
 	SetSessionCookie(w, sess, s.cfg.UseHTTPS)
+	if user.Username == s.adminUsername { _ = s.db.ExecPrimaryAdminSeed(r.Context(), s.adminUsername) }
 	userView := *user
 	userView.AdminRole = s.platformAdminRole(r.Context(), user.ID, user.Username)
 	userView.IsAdmin = userView.AdminRole != ""
