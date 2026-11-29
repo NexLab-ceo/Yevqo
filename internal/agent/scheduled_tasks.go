@@ -37,7 +37,8 @@ func (m *ProcessManager) RunScheduledTask(req shared.RunScheduledTask)(*shared.S
 		env=append(env,key+"="+value)
 	}
 	ctx,cancel:=context.WithTimeout(context.Background(),time.Duration(req.TimeoutSeconds)*time.Second);defer cancel()
-	cmd:=exec.CommandContext(ctx,"sh","-lc",req.Command)
+	shell:=androidFallbackShell();if shell==""{shell="sh"}
+	cmd:=exec.CommandContext(ctx,shell,"-lc",req.Command)
 	cmd.Dir=siteRoot
 	cmd.Env=env
 	cmd.SysProcAttr=&syscall.SysProcAttr{Setpgid:true}
