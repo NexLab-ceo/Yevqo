@@ -23,7 +23,28 @@ import (
 type billingServiceClient struct { baseURL, secret string; client *http.Client }
 
 func externalBillingConfigured() bool {
-	return strings.TrimSpace(os.Getenv("YEVQO_BILLING_API_URL")) != "" && len(strings.TrimSpace(os.Getenv("YEVQO_BILLING_API_SECRET"))) >= 32 && len(strings.TrimSpace(os.Getenv("YEVQO_BILLING_WEBHOOK_SECRET"))) >= 32
+	if len(strings.TrimSpace(os.Getenv("YEVQO_BILLING_WEBHOOK_SECRET"))) < 32 {
+		return false
+	}
+	if _, err := newBillingServiceClient(); err != nil {
+		return false
+	}
+	_, err := billingPublicURL()
+	return err == nil
+}
+
+func billingPublicURL() (string, error) {
+	raw := strings.TrimRight(strings.TrimSpace(os.Getenv("YEVQO_PUBLIC_URL")), "/")
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" || u.User != nil || u.RawQuery != "" || u.Fragment != "" || (u.Path != "" && u.Path != "/") {
+		return "", fmt.Errorf("YEVQO_PUBLIC_URL must be an HTTPS origin")
+	}
+	host := u.Hostname()
+	local := host == "localhost" || (net.ParseIP(host) != nil && net.ParseIP(host).IsLoopback())
+	if u.Scheme != "https" && !(u.Scheme == "http" && local) {
+		return "", fmt.Errorf("YEVQO_PUBLIC_URL must use HTTPS")
+	}
+	return strings.TrimRight(u.String(), "/"), nil
 }
 
 func newBillingServiceClient() (*billingServiceClient, error) {
@@ -73,8 +94,8 @@ func (s *Server) handleSubscriptionCheckout(w http.ResponseWriter,r *http.Reques
 	if err:=s.db.conn.QueryRowContext(r.Context(),`SELECT display_name,price_cents,currency FROM subscription_plans WHERE code=?`,in.Plan).Scan(&name,&price,&currency);err!=nil { apiError(w,shared.ErrInternal("could not load subscription price"));return }
 	if price<=0 { apiError(w,shared.ErrBadRequest("selected plan is not configured as a paid plan"));return }
 	client,err:=newBillingServiceClient();if err!=nil { apiError(w,shared.ErrInternal(err.Error()));return }
-	publicURL:=strings.TrimRight(strings.TrimSpace(os.Getenv("YEVQO_PUBLIC_URL")),"/")
-	if publicURL=="" { apiError(w,shared.ErrInternal("YEVQO_PUBLIC_URL is required for subscription checkout"));return }
+	publicURL,err:=billingPublicURL()
+	if err!=nil { apiError(w,shared.ErrInternal("YEVQO_PUBLIC_URL is required for subscription checkout"));return }
 	returnURL:=publicURL+"/profile"
 	result,err:=client.request(r.Context(),"/v1/checkout-sessions",map[string]interface{}{"account_id":user.ID,"email":user.Email,"username":user.Username,"plan_code":in.Plan,"plan_name":name,"amount_cents":price,"currency":currency,"success_url":returnURL+"?billing=success","cancel_url":returnURL+"?billing=cancel"})
 	if err!=nil { apiError(w,shared.ErrBadRequest("could not create checkout session: "+err.Error()));return }
@@ -89,7 +110,8 @@ func (s *Server) handleSubscriptionPortal(w http.ResponseWriter,r *http.Request)
 	err:=s.db.conn.QueryRowContext(r.Context(),`SELECT external_customer_id FROM user_subscriptions WHERE user_id=? AND external_customer_id IS NOT NULL ORDER BY updated_at DESC LIMIT 1`,user.ID).Scan(&customerID)
 	if err!=nil {apiError(w,shared.ErrNotFound("no external billing customer is linked to this account"));return}
 	client,err:=newBillingServiceClient();if err!=nil {apiError(w,shared.ErrInternal(err.Error()));return}
-	publicURL:=strings.TrimRight(strings.TrimSpace(os.Getenv("YEVQO_PUBLIC_URL")),"/")
+	publicURL,err:=billingPublicURL()
+	if err!=nil { apiError(w,shared.ErrInternal("YEVQO_PUBLIC_URL is required for the customer portal"));return }
 	result,err:=client.request(r.Context(),"/v1/customer-portal-sessions",map[string]interface{}{"account_id":user.ID,"customer_id":customerID,"return_url":publicURL+"/profile"})
 	if err!=nil {apiError(w,shared.ErrBadRequest("could not create billing portal session: "+err.Error()));return}
 	portalURL,err:=validateBillingRedirect(fmt.Sprint(result["portal_url"]));if err!=nil {apiError(w,shared.ErrInternal(err.Error()));return}
