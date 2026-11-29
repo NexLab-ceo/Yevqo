@@ -65,12 +65,14 @@ func (s *Server) recordPlatformAdminAudit(r *http.Request, user *sharedAdminActo
 	outcome := platformAdminAuditOutcome(status)
 	path := r.URL.Path
 	if len(path) > 255 { path = path[:255] }
+	action := r.Method + " " + path
+	if len(action) > 160 { action = action[:160] }
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
 	_, _ = s.db.conn.ExecContext(ctx, `
 		INSERT INTO platform_admin_audit(actor_user_id,actor_role,action,method,path,outcome,status_code,ip,request_id)
 		VALUES(?,?,?,?,?,?,?,?,?)`,
-		user.id, user.role, r.Method+" "+path, r.Method, path, outcome, status, clientIP(r), systemRequestIDFromContext(r.Context()))
+		user.id, user.role, action, r.Method, path, outcome, status, clientIP(r), systemRequestIDFromContext(r.Context()))
 }
 
 type sharedAdminActor struct {
@@ -98,7 +100,7 @@ func (srv *Server) RequireAdmin(next http.HandlerFunc) http.HandlerFunc {
 		}
 		recorder := &adminStatusWriter{ResponseWriter:w}
 		next(recorder, r)
-		if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if (r.Method != http.MethodGet && r.Method != http.MethodHead) || r.URL.Path == "/admin/api/users/export.csv" {
 			srv.recordPlatformAdminAudit(r, actor, recorder.status)
 		}
 	})
