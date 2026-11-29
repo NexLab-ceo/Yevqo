@@ -170,6 +170,9 @@ Before finishing every task:
 
 ### Progress history
 
+- 2026-11-29 — Исправлен порядок аргументов запуска Cloudflare Tunnel на `main`: флаг `--no-autoupdate` теперь передаётся до подкоманды `run`, а `--token-file` остаётся после неё. Раньше флаг уровня `tunnel` ошибочно передавался как аргумент `run`, из-за чего cloudflared мог завершаться сразу при старте. Добавлен unit-тест точного порядка CLI-аргументов. Официальная грамматика Cloudflare подтверждает такой порядок; CI и физическая проверка на Termux ещё ожидаются.
+
+
 - 2026-11-29 — Hardened external billing webhook transaction handling: subscription ordering query failures now abort instead of silently bypassing stale-event protection; duplicate/stale acknowledgements require a successful commit; event insert row-count errors are surfaced; oversized customer IDs are rejected before database writes. CI is pending.
 
 
