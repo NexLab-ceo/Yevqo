@@ -181,3 +181,41 @@ func TestOneTimeDevicePairingMigrationIsAdditive(t *testing.T) {
 		if strings.Contains(normalized, forbidden) { t.Errorf("migration contains destructive SQL %q", forbidden) }
 	}
 }
+
+func TestPlatformAdminMigrationIsAdditive(t *testing.T) {
+	path := filepath.Join("..", "..", "migrations", "040_platform_admins_and_audit.sql")
+	content, err := os.ReadFile(path)
+	if err != nil { t.Fatalf("read platform admin migration: %v", err) }
+	statements := splitSQL(string(content))
+	if len(statements) != 2 { t.Fatalf("migration has %d statements, want 2", len(statements)) }
+	required := [][]string{
+		{"create table if not exists platform_admins", "primary key", "enum('owner','admin','auditor')", "foreign key (user_id)", "references users(id)"},
+		{"create table if not exists platform_admin_audit", "actor_user_id", "outcome enum('success','denied','failure')", "request_id", "foreign key (actor_user_id)"},
+	}
+	for i, statement := range statements {
+		normalized := strings.ToLower(strings.TrimSpace(statement))
+		for _, token := range required[i] {
+			if !strings.Contains(normalized, token) { t.Errorf("statement %d is missing %q", i+1, token) }
+		}
+		for _, forbidden := range []string{"drop table", "truncate table", "delete from", "drop column"} {
+			if strings.Contains(normalized, forbidden) { t.Errorf("statement %d contains destructive SQL %q", i+1, forbidden) }
+		}
+	}
+}
+
+func TestPlatformAdminReadOnlyRolePolicy(t *testing.T) {
+	for _, method := range []string{"GET", "HEAD"} {
+		if !platformAdminCanMutate("auditor", method) { t.Errorf("auditor should be allowed to read with %s", method) }
+	}
+	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
+		if platformAdminCanMutate("auditor", method) { t.Errorf("auditor must not mutate with %s", method) }
+		if !platformAdminCanMutate("admin", method) { t.Errorf("admin should be allowed to mutate with %s", method) }
+	}
+}
+
+func TestPlatformAdminAuditOutcome(t *testing.T) {
+	cases := map[int]string{200:"success", 302:"success", 400:"failure", 500:"failure", 401:"denied", 403:"denied"}
+	for status, want := range cases {
+		if got := platformAdminAuditOutcome(status); got != want { t.Errorf("status %d outcome = %q, want %q", status, got, want) }
+	}
+}
