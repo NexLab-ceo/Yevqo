@@ -33,7 +33,7 @@ func restorePostgresDatabase(req shared.RestoreDatabaseBackup) error {
 	pgRestore,err:=exec.LookPath("pg_restore");if err!=nil{cleanupRestoredDatabase(req.Database);return fmt.Errorf("pg_restore is not installed")}
 	ctx,cancel:=context.WithTimeout(context.Background(),12*time.Minute);defer cancel()
 	cmd:=exec.CommandContext(ctx,pgRestore,"--exit-on-error","--no-owner","--no-acl","-h",filepath.Join(prefix,"tmp"),"-p",fmt.Sprint(req.Database.Port),"-d",req.Database.Database,fullPath)
-	out,err:=cmd.CombinedOutput()
+	out,err:=runCommandCombinedOutputWithFallback(ctx,cmd)
 	if err!=nil {
 		cleanupRestoredDatabase(req.Database)
 		if ctx.Err()!=nil{return fmt.Errorf("database restore timed out; new target database was cleaned up")}
