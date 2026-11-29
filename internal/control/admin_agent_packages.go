@@ -159,7 +159,7 @@ func checksumForFilename(data []byte, filename string) (string, error) {
 }
 
 func debField(path, field string) (string, error) {
-	out, err := exec.Command("dpkg-deb", "--field", path, field).Output()
+	out, err := runControlCommandOutput(context.Background(), exec.Command("dpkg-deb", "--field", path, field))
 	if err != nil { return "", err }
 	return strings.TrimSpace(string(out)), nil
 }
