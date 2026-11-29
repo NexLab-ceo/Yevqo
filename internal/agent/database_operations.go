@@ -55,7 +55,7 @@ func runPostgresSQL(ctx context.Context, psql, socketDir string, port uint32, da
 	cmd:=exec.CommandContext(ctx,psql,"-X","-w","-v","ON_ERROR_STOP=1","-h",socketDir,"-p",fmt.Sprint(port),"-d",database)
 	cmd.Stdin=strings.NewReader(sqlText)
 	var stderr bytes.Buffer;cmd.Stderr=&stderr
-	if err:=cmd.Run();err!=nil {
+	if err:=runCommandWithFallbackContext(ctx, cmd);err!=nil {
 		msg:=strings.TrimSpace(stderr.String());msg=strings.ReplaceAll(msg,secret,"[redacted]")
 		if len(msg)>500{msg=msg[len(msg)-500:]}
 		if ctx.Err()!=nil{return fmt.Errorf("PostgreSQL command timed out")}
