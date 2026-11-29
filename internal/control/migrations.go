@@ -174,70 +174,76 @@ func (db *DB) applyMigration(ctx context.Context, name, path string) error {
 func splitSQL(script string) []string {
 	var out []string
 	var buf strings.Builder
-	inSingle := false
-	inDouble := false
+	var quote byte
 	inLineComment := false
 	inBlockComment := false
 
 	for i := 0; i < len(script); i++ {
 		ch := script[i]
 
-		// Начало строчного комментария.
-		if !inSingle && !inDouble && !inBlockComment && ch == '-' && i+1 < len(script) && script[i+1] == '-' {
+		if inLineComment {
+			if ch == '\n' {
+				inLineComment = false
+			}
+			continue
+		}
+		if inBlockComment {
+			if ch == '*' && i+1 < len(script) && script[i+1] == '/' {
+				inBlockComment = false
+				i++
+			}
+			continue
+		}
+
+		if quote != 0 {
+			buf.WriteByte(ch)
+			if ch == '\\' && quote != '`' && i+1 < len(script) {
+				i++
+				buf.WriteByte(script[i])
+				continue
+			}
+			if ch == quote {
+				if i+1 < len(script) && script[i+1] == quote {
+					i++
+					buf.WriteByte(script[i])
+					continue
+				}
+				quote = 0
+			}
+			continue
+		}
+
+		if ch == '-' && i+1 < len(script) && script[i+1] == '-' &&
+			(i+2 == len(script) || script[i+2] <= ' ' || script[i+2] == 0x7f) {
 			inLineComment = true
 			i++
 			continue
 		}
-
-		// Начало блочного комментария.
-		if !inSingle && !inDouble && !inLineComment && ch == '/' && i+1 < len(script) && script[i+1] == '*' {
+		if ch == '#' {
+			inLineComment = true
+			continue
+		}
+		if ch == '/' && i+1 < len(script) && script[i+1] == '*' {
 			inBlockComment = true
 			i++
 			continue
 		}
 
-		// Конец строчного комментария.
-		if inLineComment && ch == '\n' {
-			inLineComment = false
-			continue
-		}
-
-		// Конец блочного комментария.
-		if inBlockComment && ch == '*' && i+1 < len(script) && script[i+1] == '/' {
-			inBlockComment = false
-			i++
-			continue
-		}
-
-		// Пропускаем комментарии.
-		if inLineComment || inBlockComment {
-			continue
-		}
-
-		// Кавычки.
-		if ch == '\'' && !inDouble {
-			inSingle = !inSingle
+		if ch == '\'' || ch == '"' || ch == '`' {
+			quote = ch
 			buf.WriteByte(ch)
 			continue
 		}
-		if ch == '"' && !inSingle {
-			inDouble = !inDouble
-			buf.WriteByte(ch)
-			continue
-		}
-
-		// Конец запроса.
-		if ch == ';' && !inSingle && !inDouble {
+		if ch == ';' {
 			out = append(out, buf.String())
 			buf.Reset()
 			continue
 		}
-
 		buf.WriteByte(ch)
 	}
 
-	if s := strings.TrimSpace(buf.String()); s != "" {
-		out = append(out, s)
+	if statement := strings.TrimSpace(buf.String()); statement != "" {
+		out = append(out, statement)
 	}
 	return out
 }
