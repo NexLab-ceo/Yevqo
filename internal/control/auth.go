@@ -164,7 +164,8 @@ func (srv *Server) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		user.IsAdmin = srv.isPlatformAdmin(r.Context(), user.ID, user.Username)
+		user.AdminRole = srv.platformAdminRole(r.Context(), user.ID, user.Username)
+		user.IsAdmin = user.AdminRole != ""
 
 		if user.Status == shared.UserBlocked {
 			_ = srv.db.DeleteSession(r.Context(), sess.ID)
