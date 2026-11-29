@@ -2,6 +2,10 @@
 
 This directory contains the operational, architectural, API, security and development documentation for the current `main` branch.
 
+## Public documentation
+
+The public, version-independent user documentation and installer are hosted at [yevqo.cc.cd/docs](https://yevqo.cc.cd/docs/). The one-command Android Agent installer is [https://yevqo.cc.cd/install.sh](https://yevqo.cc.cd/install.sh). Do not use a raw URL from this private-capable source repository in user-facing pairing commands.
+
 ## Start here
 
 | If you need to… | Read |
