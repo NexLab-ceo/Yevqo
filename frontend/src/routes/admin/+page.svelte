@@ -109,7 +109,7 @@
         const res = await createControlPlaneBackup();
         backupBusy = false;
         if (!res.ok) { reportAdminError('Не удалось создать резервную копию Control Plane', res); return; }
-        backupResult = res.data?.backup || res.data;
+        backupResult = res.data || null;
         notify('Резервная копия Control Plane создана', 'success');
     }
 
@@ -326,10 +326,10 @@
             <div class="section-header"><div><h2 class="section-title">Операции Control Plane</h2><p class="setting-help">Инструменты обслуживания сервера. Действия выполняются на текущем Control Plane.</p></div></div>
             <Card>
                 <h3>Резервная копия Control Plane</h3>
-                <p class="setting-help">Создаёт резервную копию базы данных и служебных данных Control Plane. Перед обновлениями и изменением конфигурации рекомендуется иметь актуальную копию.</p>
+                <p class="setting-help">Создаёт сжатый SQL-дамп базы данных Control Plane в каталоге резервных копий. Файлы и конфигурация Termux в этот дамп не входят.</p>
                 <div class="setting-actions"><Button on:click={createAdminBackup} disabled={backupBusy}>{backupBusy ? 'Создание резервной копии…' : 'Создать резервную копию'}</Button></div>
                 {#if backupResult}
-                    <div class="backup-result"><strong>Резервная копия создана</strong>{#if backupResult.filename}<code>{backupResult.filename}</code>{/if}{#if backupResult.size}<span>{(backupResult.size / 1024 / 1024).toFixed(2)} MiB</span>{/if}</div>
+                    <div class="backup-result"><strong>Резервная копия создана</strong>{#if backupResult.file_name}<code>{backupResult.file_name}</code>{/if}{#if backupResult.size_bytes}<span>{(backupResult.size_bytes / 1024 / 1024).toFixed(2)} MiB</span>{/if}</div>
                 {/if}
             </Card>
             <Card>
