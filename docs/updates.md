@@ -9,7 +9,7 @@
 3. The Control Plane validates Debian metadata (`Package: yevqo`, `Architecture: aarch64`), accepts only a newer version, computes SHA-256 and stores the immutable package under its own data root.
 4. The Agent updater reads the Control Plane URL from the device's existing Agent config, checks `/updates/agent/latest.json`, downloads the versioned package from the same Control Plane and verifies SHA-256 plus Debian metadata before installation.
 
-The upload endpoint is administrator-only. Published update metadata and package files are public read-only endpoints so paired devices can download them without exposing device credentials. Upload size is limited to 90 MiB.
+The upload endpoint is administrator-only. Published update metadata and package files are public read-only endpoints so paired devices can download them without exposing device credentials. The one-command pairing installer also reads latest.json and validates its version, exact package filename and SHA-256 before downloading; it does not pin a package version in the installer script. Upload size is limited to 90 MiB.
 
 ## Automatic Agent updates
 
