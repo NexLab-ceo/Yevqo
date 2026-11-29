@@ -32,7 +32,7 @@ func installDatabaseServer(req shared.InstallDatabaseServer) (*shared.DatabaseSe
 	initdb,initErr:=exec.LookPath("initdb")
 	if initErr!=nil {
 		pkg,err:=exec.LookPath("pkg");if err!=nil{return nil,fmt.Errorf("Termux pkg command was not found")}
-		out,err:=exec.CommandContext(ctx,pkg,"install","-y","postgresql").CombinedOutput()
+		out,err:=runTermuxPackageCommand(ctx,pkg,"install","-y","postgresql")
 		if err!=nil{return nil,fmt.Errorf("Termux PostgreSQL package install failed: %s",trimOutput(string(out)))}
 		initdb,err=exec.LookPath("initdb");if err!=nil{return nil,fmt.Errorf("PostgreSQL package installed but initdb is unavailable")}
 	}
