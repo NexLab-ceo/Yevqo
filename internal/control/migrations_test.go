@@ -205,11 +205,11 @@ func TestPlatformAdminMigrationIsAdditive(t *testing.T) {
 
 func TestPlatformAdminReadOnlyRolePolicy(t *testing.T) {
 	for _, method := range []string{"GET", "HEAD"} {
-		if !platformAdminCanMutate("auditor", method) { t.Errorf("auditor should be allowed to read with %s", method) }
+		if !platformAdminRequestAllowed("auditor", method) { t.Errorf("auditor should be allowed to read with %s", method) }
 	}
 	for _, method := range []string{"POST", "PUT", "PATCH", "DELETE"} {
-		if platformAdminCanMutate("auditor", method) { t.Errorf("auditor must not mutate with %s", method) }
-		if !platformAdminCanMutate("admin", method) { t.Errorf("admin should be allowed to mutate with %s", method) }
+		if platformAdminRequestAllowed("auditor", method) { t.Errorf("auditor must not mutate with %s", method) }
+		if !platformAdminRequestAllowed("admin", method) { t.Errorf("admin should be allowed to mutate with %s", method) }
 	}
 }
 
