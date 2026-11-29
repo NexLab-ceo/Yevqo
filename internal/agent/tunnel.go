@@ -249,21 +249,15 @@ func (m *TunnelManager) StopTunnel(siteID string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if !validTunnelSiteID(siteID) { return errors.New("invalid site id") }
-	t, ok := m.tunnels[siteID]
-	if !ok {
-		// Попробуем найти процесс по siteID через pgrep.
-		pid := findTunnelPID(siteID)
-		if pid == 0 {
-			_ = os.Remove(filepath.Join(m.DataRoot, tunnelsDir, siteID+".token"))
-			return nil
-		}
-		if err := killProcess(pid); err != nil { return err }
-		_ = os.Remove(filepath.Join(m.DataRoot, tunnelsDir, siteID+".token"))
-		return nil
-	}
-
-	if isAlive(t.PID) {
+	if t, ok := m.tunnels[siteID]; ok && isAlive(t.PID) {
 		if err := killProcess(t.PID); err != nil { return err }
+	}
+	// Agent restarts can leave detached connectors outside the in-memory map.
+	// Stop every matching PID so older duplicate processes cannot keep running.
+	for _, pid := range findTunnelPIDs(siteID) {
+		if isAlive(pid) {
+			if err := killProcess(pid); err != nil { return err }
+		}
 	}
 	_ = os.Remove(filepath.Join(m.DataRoot, tunnelsDir, siteID+".token"))
 	delete(m.tunnels, siteID)
@@ -349,25 +343,29 @@ func (m *TunnelManager) WriteTunnelConfig(tunnelUUID, credentialsPath string, ru
 
 // findTunnelPID ищет PID cloudflared по siteID (если агент перезапускался).
 func findTunnelPID(siteID string) int {
-	// Ищем cloudflared, у которого в аргументах есть "--token" и siteID
-	// (или имя туннеля).
+	pids := findTunnelPIDs(siteID)
+	if len(pids) == 0 { return 0 }
+	return pids[0]
+}
+
+func findTunnelPIDs(siteID string) []int {
+	if !validTunnelSiteID(siteID) { return nil }
 	cmd := exec.Command("pgrep", "-f", "cloudflared.*"+siteID+"\\.token")
 	out, err := cmd.Output()
-	if err != nil {
-		return 0
-	}
-
+	if err != nil { return nil }
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
+	pids := make([]int, 0, len(lines))
+	seen := make(map[int]struct{}, len(lines))
 	for _, line := range lines {
 		line = strings.TrimSpace(line)
-		if line == "" {
-			continue
-		}
-		if pid, err := parsePID(line); err == nil && pid > 0 {
-			return pid
-		}
+		if line == "" { continue }
+		pid, err := parsePID(line)
+		if err != nil || pid <= 0 { continue }
+		if _, ok := seen[pid]; ok { continue }
+		seen[pid] = struct{}{}
+		pids = append(pids, pid)
 	}
-	return 0
+	return pids
 }
 
 // CheckCloudflared проверяет, установлен ли cloudflared.
