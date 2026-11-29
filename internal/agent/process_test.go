@@ -248,7 +248,22 @@ func TestKillProcessGroupStopsTermIgnoringDescendants(t *testing.T) {
 func TestGitRepositoryCommandScopesSafeDirectory(t *testing.T) {
  repositoryDir := filepath.Join(t.TempDir(), "staging", "repo")
  cmd := gitRepositoryCommand(context.Background(), repositoryDir, "rev-parse", "--verify", "HEAD^{commit}")
- want := []string{"git", "-c", "safe.directory=" + repositoryDir, "-C", repositoryDir, "rev-parse", "--verify", "HEAD^{commit}"}
- if len(cmd.Args) != len(want) { t.Fatalf("git args = %#v, want %#v", cmd.Args, want) }
- for i := range want { if cmd.Args[i] != want[i] { t.Fatalf("git args = %#v, want %#v", cmd.Args, want) } }
+ if len(cmd.Args) < 5 || (cmd.Args[0] != "sh" && !strings.HasSuffix(cmd.Args[0], "/bin/sh")) {
+  t.Fatalf("Git must be launched through a POSIX shell: %#v", cmd.Args)
+ }
+ want := []string{"-c", `exec "$@"`, "yevqo-git", "git", "-c", "safe.directory=" + repositoryDir, "-C", repositoryDir, "rev-parse", "--verify", "HEAD^{commit}"}
+ if len(cmd.Args) != len(want)+1 { t.Fatalf("git args = %#v, want shell plus %#v", cmd.Args, want) }
+ for i := range want { if cmd.Args[i+1] != want[i] { t.Fatalf("git args = %#v, want shell plus %#v", cmd.Args, want) } }
+}
+
+func TestGitCommandPreservesArgumentsWithoutShellInterpolation(t *testing.T) {
+ args := []string{"clone", "https://example.test/a'b; touch /tmp/yevqo-pwned", "path with spaces"}
+ cmd := gitCommandContext(context.Background(), args...)
+ if len(cmd.Args) != len(args)+4 { t.Fatalf("unexpected Git command arguments: %#v", cmd.Args) }
+ if cmd.Args[1] != "-c" || cmd.Args[2] != `exec "$@"` || cmd.Args[3] != "yevqo-git" || cmd.Args[4] != "git" {
+  t.Fatalf("unexpected shell wrapper: %#v", cmd.Args)
+ }
+ for i, arg := range args {
+  if cmd.Args[i+5] != arg { t.Fatalf("argument %d changed: got %q want %q", i, cmd.Args[i+5], arg) }
+ }
 }
