@@ -2,6 +2,7 @@ package control
 
 import (
 	"bytes"
+	"context"
 	"database/sql"
 	"crypto/hmac"
 	"crypto/sha256"
