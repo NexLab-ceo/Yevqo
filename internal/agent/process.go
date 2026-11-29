@@ -5,6 +5,7 @@ package agent
 import (
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -810,9 +811,7 @@ func runGitPull(path string) (string, error) {
 		return "", fmt.Errorf("not a git repository: %s", path)
 	}
 
-	cmd := gitCommand("pull", "--ff-only")
-	cmd.Dir = path
-	out, err := cmd.CombinedOutput()
+	out, err := runGitCommand(context.Background(), path, os.Environ(), "pull", "--ff-only")
 	if err != nil {
 		return string(out), fmt.Errorf("git pull: %w", err)
 	}
@@ -898,6 +897,51 @@ func gitCommand(args ...string) *exec.Cmd {
 	return gitCommandContext(context.Background(), args...)
 }
 
+// runGitCommand executes Git through the Termux shell. Some Android app/service
+// contexts reject execve of the Termux shell with EACCES even though the same
+// shell is executable interactively. Only in that case, retry through Android's
+// system shell; the inherited Termux environment (including termux-exec's
+// LD_PRELOAD) is preserved so the system shell can resolve Termux's Git binary.
+func runGitCommand(ctx context.Context, dir string, env []string, args ...string) ([]byte, error) {
+	primary := "sh"
+	if prefix := os.Getenv("PREFIX"); prefix != "" {
+		candidate := filepath.Join(prefix, "bin", "sh")
+		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
+			primary = candidate
+		}
+	}
+	return runGitCommandWithShell(ctx, dir, env, primary, "/system/bin/sh", args...)
+}
+
+func runGitCommandWithShell(ctx context.Context, dir string, env []string, primaryShell, fallbackShell string, args ...string) ([]byte, error) {
+	commandArgs := []string{"-c", "exec \"$@\"", "yevqo-git", "git"}
+	commandArgs = append(commandArgs, args...)
+	run := func(shell string) ([]byte, error) {
+		cmd := exec.CommandContext(ctx, shell, commandArgs...)
+		if dir != "" {
+			cmd.Dir = dir
+		}
+		if env != nil {
+			cmd.Env = env
+		}
+		return cmd.CombinedOutput()
+	}
+
+	output, err := run(primaryShell)
+	if err == nil || !errors.Is(err, syscall.EACCES) || fallbackShell == "" || fallbackShell == primaryShell {
+		return output, err
+	}
+	if _, statErr := os.Stat(fallbackShell); statErr != nil {
+		return output, fmt.Errorf("Termux shell %s could not start: %w (Android fallback shell %s unavailable: %v)", primaryShell, err, fallbackShell, statErr)
+	}
+	fallbackOutput, fallbackErr := run(fallbackShell)
+	if fallbackErr != nil {
+		combined := append(output, fallbackOutput...)
+		return combined, fmt.Errorf("Termux shell %s could not start: %v; Android fallback shell failed: %w", primaryShell, err, fallbackErr)
+	}
+	return fallbackOutput, nil
+}
+
 // gitRepositoryCommand marks only the generated staging repository as safe.
  // Android shared storage (/sdcard) can report ownership differently from the
  // Termux process, causing Git's dubious-ownership guard to reject a repository
@@ -971,9 +1015,7 @@ func (m *ProcessManager) DeployGitSiteWithJob(ctx context.Context, jobID string,
 	m.UpdateDeploymentJob(req.SiteId, jobID, "cloning", 15, "Cloning Git repository")
 	cloneCtx, cancelClone := context.WithTimeout(ctx, cloneTimeout)
 	defer cancelClone()
-	clone := gitCommandContext(cloneCtx, "clone", "--branch", branch, "--single-branch", "--depth", "1", req.GitURL, stageDir)
-	clone.Env = gitEnv
-	cloneOutput, cloneErr := clone.CombinedOutput()
+	cloneOutput, cloneErr := runGitCommand(cloneCtx, "", gitEnv, "clone", "--branch", branch, "--single-branch", "--depth", "1", req.GitURL, stageDir)
 	output := strings.Builder{}
 	output.Write(cloneOutput)
 	if cloneErr != nil {
@@ -984,13 +1026,10 @@ func (m *ProcessManager) DeployGitSiteWithJob(ctx context.Context, jobID string,
 	}
 
 	if req.GitCommit != "" {
-		fetch := gitRepositoryCommand(cloneCtx, stageDir, "fetch", "--depth", "1", "origin", req.GitCommit)
-		fetch.Env = gitEnv
-		fetchOutput, fetchErr := fetch.CombinedOutput()
+		fetchOutput, fetchErr := runGitCommand(cloneCtx, stageDir, gitEnv, "-c", "safe.directory="+stageDir, "-C", stageDir, "fetch", "--depth", "1", "origin", req.GitCommit)
 		output.Write(fetchOutput)
 		if fetchErr != nil { return 0, truncateDeployOutput(output.String()), "", "", fmt.Errorf("fetch requested commit: %w", fetchErr) }
-		checkout := gitRepositoryCommand(cloneCtx, stageDir, "checkout", "--detach", "FETCH_HEAD")
-		checkoutOutput, checkoutErr := checkout.CombinedOutput()
+		checkoutOutput, checkoutErr := runGitCommand(cloneCtx, stageDir, gitEnv, "-c", "safe.directory="+stageDir, "-C", stageDir, "checkout", "--detach", "FETCH_HEAD")
 		output.Write(checkoutOutput)
 		if checkoutErr != nil { return 0, truncateDeployOutput(output.String()), "", "", fmt.Errorf("checkout requested commit: %w", checkoutErr) }
 	}
@@ -998,9 +1037,7 @@ func (m *ProcessManager) DeployGitSiteWithJob(ctx context.Context, jobID string,
 	// os/exec's Output() discarded Git's diagnostic, leaving only exit status 128
 	// in the deployment UI and making repository/checkout failures impossible to
 	// distinguish. Keep this command bounded by the checkout timeout as well.
-	readCommit := gitRepositoryCommand(cloneCtx, stageDir, "rev-parse", "--verify", "HEAD^{commit}")
-	readCommit.Env = gitEnv
-	commitBytes, commitErr := readCommit.CombinedOutput()
+	commitBytes, commitErr := runGitCommand(cloneCtx, stageDir, gitEnv, "-c", "safe.directory="+stageDir, "-C", stageDir, "rev-parse", "--verify", "HEAD^{commit}")
 	if commitErr != nil {
 		diagnostic := strings.TrimSpace(string(commitBytes))
 		if len(diagnostic) > 500 { diagnostic = diagnostic[:500] }
@@ -1013,9 +1050,7 @@ func (m *ProcessManager) DeployGitSiteWithJob(ctx context.Context, jobID string,
 	commit := strings.TrimSpace(string(commitBytes))
 	if len(commit) != 40 && len(commit) != 64 { return 0, truncateDeployOutput(output.String()), "", "", fmt.Errorf("Git returned an invalid commit identifier") }
 	for _, r := range commit { if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f')) { return 0, truncateDeployOutput(output.String()), "", "", fmt.Errorf("Git returned an invalid commit identifier") } }
-	dateCmd := gitRepositoryCommand(cloneCtx, stageDir, "show", "-s", "--format=%cI", "HEAD")
-	dateCmd.Env = gitEnv
-	dateBytes, err := dateCmd.Output()
+	dateBytes, err := runGitCommand(cloneCtx, stageDir, gitEnv, "-c", "safe.directory="+stageDir, "-C", stageDir, "show", "-s", "--format=%cI", "HEAD")
 	if err != nil { return 0, truncateDeployOutput(output.String()), commit, "", fmt.Errorf("read commit date: %w", err) }
 	commitDate := strings.TrimSpace(string(dateBytes))
 
