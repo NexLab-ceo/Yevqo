@@ -185,13 +185,13 @@ func (s *Server) handlePlatformAdmins(w http.ResponseWriter, r *http.Request) {
 		in.Role=strings.ToLower(strings.TrimSpace(in.Role))
 		if in.UserID<1 || (in.Role!="admin" && in.Role!="auditor"){http.Error(w,"user_id and role admin/auditor are required",http.StatusBadRequest);return}
 		if in.UserID==actor.ID{http.Error(w,"owner role cannot be changed",http.StatusConflict);return}
-		res,err:=s.db.conn.ExecContext(r.Context(),`
+		var exists int
+		if err:=s.db.conn.QueryRowContext(r.Context(),`SELECT 1 FROM users WHERE id=?`,in.UserID).Scan(&exists);err!=nil{http.NotFound(w,r);return}
+		_,err:=s.db.conn.ExecContext(r.Context(),`
 			INSERT INTO platform_admins(user_id,role,created_by)
-			SELECT id,?,? FROM users WHERE id=?
-			ON DUPLICATE KEY UPDATE role=VALUES(role),created_by=VALUES(created_by)`,in.Role,actor.ID,in.UserID)
+			VALUES(?,?,?)
+			ON DUPLICATE KEY UPDATE role=VALUES(role),created_by=VALUES(created_by)`,in.UserID,in.Role,actor.ID)
 		if err!=nil{apiError(w,fmt.Errorf("could not assign platform role: %w",err));return}
-		affected,_:=res.RowsAffected()
-		if affected==0{http.Error(w,"user not found",http.StatusNotFound);return}
 		writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true})
 	default:
 		http.Error(w,"method not allowed",http.StatusMethodNotAllowed)
@@ -209,4 +209,13 @@ func (s *Server) handlePlatformAdminByID(w http.ResponseWriter, r *http.Request)
 	if username==s.adminUsername || id==actor.ID{http.Error(w,"the primary owner cannot be removed",http.StatusConflict);return}
 	if _,err:=s.db.conn.ExecContext(r.Context(),`DELETE FROM platform_admins WHERE user_id=? AND role<>'owner'`,id);err!=nil{apiError(w,err);return}
 	writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true})
+}
+
+func (db *DB) ExecPrimaryAdminSeed(ctx context.Context, username string) error {
+	if strings.TrimSpace(username)=="" { return nil }
+	_,err:=db.conn.ExecContext(ctx,`
+		INSERT INTO platform_admins(user_id,role)
+		SELECT id,'owner' FROM users WHERE username=?
+		ON DUPLICATE KEY UPDATE role='owner'`,username)
+	return err
 }
