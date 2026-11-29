@@ -66,9 +66,8 @@ func (db *DB) RunMigrations(ctx context.Context, migrationsDir string) error {
 			if err != nil {
 				return fmt.Errorf("read applied migration %s: %w", name, err)
 			}
-			currentHash := migrationContentHash(content)
-			if appliedHash != currentHash {
-				return fmt.Errorf("applied migration %s checksum mismatch (database=%s, file=%s); restore the original migration file instead of editing an applied migration", name, appliedHash, currentHash)
+			if err := verifyAppliedMigrationChecksum(name, appliedHash, content); err != nil {
+				return err
 			}
 			continue
 		}
@@ -111,6 +110,14 @@ func (db *DB) appliedMigrations(ctx context.Context) (map[string]string, error) 
 func migrationContentHash(content []byte) string {
 	h := sha256.Sum256(content)
 	return hex.EncodeToString(h[:])
+}
+
+func verifyAppliedMigrationChecksum(name, appliedHash string, content []byte) error {
+	currentHash := migrationContentHash(content)
+	if appliedHash != currentHash {
+		return fmt.Errorf("applied migration %s checksum mismatch (database=%s, file=%s); restore the original migration file instead of editing an applied migration", name, appliedHash, currentHash)
+	}
+	return nil
 }
 
 // applyMigration применяет один файл в транзакции.
