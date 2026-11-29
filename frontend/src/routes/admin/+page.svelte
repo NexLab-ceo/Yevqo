@@ -24,6 +24,7 @@
     let agentPackageLoading = false;
     let agentPackageUploading = false;
     let agentPackageFile = null;
+    let agentChecksumsFile = null;
     let platformLoading = false;
     let platformSaving = false;
     let subscriptionPlans = [];
@@ -76,15 +77,18 @@
     }
 
     async function uploadAgentPackage() {
-        if (!agentPackageFile || agentPackageUploading) return;
+        if (!agentPackageFile || !agentChecksumsFile || agentPackageUploading) return;
         agentPackageUploading = true;
-        const res = await adminUploadAgentPackage(agentPackageFile);
+        const res = await adminUploadAgentPackage(agentPackageFile, agentChecksumsFile);
         agentPackageUploading = false;
         if (!res.ok) { reportAdminError('Не удалось опубликовать Agent-пакет', res); return; }
         agentPackage = res.data?.package || null;
         agentPackageFile = null;
+        agentChecksumsFile = null;
         const picker = document.getElementById('agent-package-file');
+        const checksumPicker = document.getElementById('agent-checksums-file');
         if (picker) picker.value = '';
+        if (checksumPicker) checksumPicker.value = '';
         notify('Yevqo Agent опубликован. Устройства смогут получить обновление с этого сервера.', 'success');
     }
 
@@ -233,7 +237,11 @@
                 <label for="agent-package-file">Файл .deb</label>
                 <input id="agent-package-file" type="file" accept=".deb,application/vnd.debian.binary-package" on:change={(event) => agentPackageFile = event.currentTarget.files?.[0] || null} />
                 {#if agentPackageFile}<p class="setting-help">Выбран: {agentPackageFile.name} · {(agentPackageFile.size / 1024 / 1024).toFixed(2)} MiB</p>{/if}
-                <div class="setting-actions"><Button on:click={uploadAgentPackage} disabled={!agentPackageFile || agentPackageUploading}>{agentPackageUploading ? 'Проверка и загрузка…' : 'Загрузить и опубликовать Agent'}</Button></div>
+                <label for="agent-checksums-file">Файл SHA256SUMS</label>
+                <input id="agent-checksums-file" type="file" accept=".txt,.sum,*/*" on:change={(event) => agentChecksumsFile = event.currentTarget.files?.[0] || null} />
+                {#if agentChecksumsFile}<p class="setting-help">Выбран: {agentChecksumsFile.name} · {(agentChecksumsFile.size / 1024).toFixed(1)} KiB</p>{/if}
+                <p class="setting-help">Перед публикацией сервер сверит SHA-256 из SHA256SUMS с фактическим содержимым .deb. При несовпадении публикация будет отклонена.</p>
+                <div class="setting-actions"><Button on:click={uploadAgentPackage} disabled={!agentPackageFile || !agentChecksumsFile || agentPackageUploading}>{agentPackageUploading ? 'Проверка и загрузка…' : 'Проверить и опубликовать Agent'}</Button></div>
             </Card>
         </div>
     {:else if activeTab === 'settings'}
