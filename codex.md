@@ -166,7 +166,12 @@ Before finishing every task:
 
 - 2026-11-21 — Final UI/summary polish: Project Activity now displays useful resource context for audit and operational entries (`3d4eb1b`); environment resource counts are localized for Russian users (`2bf8e0e`). The localization commit `2bf8e0e` passed Go tests, Android/ARM64 compilation, Svelte/Vite frontend build, all-in-one/standalone `.deb` package verification, checksums and artifact upload. The follow-up `codex.md`-only commit `21dae64` has no source-code changes.
 
+| P3 — External subscription billing bridge | PARTIAL | Yevqo-side checkout, customer portal, current-subscription API and signed webhook synchronization are implemented; separate billing server remains external. Latest CI exposed a missing `context` import in `billing_service.go`; fixed on main, full CI and payment/migration/runtime verification still pending. No production billing is enabled. |
+
 ### Progress history
+
+- 2026-11-29 — Fixed the first CI compile failure in the external billing bridge: `billing_service.go` now imports the `context` package used by its request method. The previous Test Build run `46239490424` failed at `go test ./...` solely on `undefined: context`; rerun after this commit is required to discover any subsequent failures. No production payment settings or user subscriptions were changed.
+
 
 - 2026-11-21 — Fixed the integration HTTP client's DNS selection on `main`: outbound GitHub/GitLab/Cloudflare integration requests now use Go's resolver with DNS servers read from Termux `$PREFIX/etc/resolv.conf`, with `/etc/resolv.conf` fallback outside Termux. Added parser tests for IPv4/IPv6 nameservers and invalid/empty entries. This targets the reproduced `lookup api.github.com on [::1]:53: connection refused` failure; Go CI and a fresh physical Android GitHub App connection attempt are still required before marking it verified. No GitHub App credentials or database records were changed.
 
