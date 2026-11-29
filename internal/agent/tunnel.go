@@ -94,7 +94,16 @@ func (m *TunnelManager) StartTunnel(siteID string, port int, tunnelToken, hostna
 	logPath := filepath.Join(logDir, siteID+"-tunnel.log")
 	tokenPath := filepath.Join(cfgDir, siteID+".token")
 	if err := os.WriteFile(tokenPath, []byte(strings.TrimSpace(tunnelToken)+"\n"), 0o600); err != nil { return 0, fmt.Errorf("store tunnel token: %w", err) }
-	if err := os.Chmod(tokenPath, 0o600); err != nil { return 0, fmt.Errorf("secure tunnel token: %w", err) }
+	if err := os.Chmod(tokenPath, 0o600); err != nil {
+		_ = os.Remove(tokenPath)
+		return 0, fmt.Errorf("secure tunnel token: %w", err)
+	}
+	keepToken := false
+	defer func() {
+		if !keepToken {
+			_ = os.Remove(tokenPath)
+		}
+	}()
 
 	// Логи и токен доступны только пользователю Agent.
 	logFile, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0o600)
@@ -153,6 +162,7 @@ func (m *TunnelManager) StartTunnel(siteID string, port int, tunnelToken, hostna
 	log.Printf("tunnel started for %s: %s -> localhost:%d (pid %d)",
 		siteID, hostname, port, pid)
 
+	keepToken = true
 	return pid, nil
 }
 
