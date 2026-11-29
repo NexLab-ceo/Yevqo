@@ -77,7 +77,7 @@ func (s *Server) handleBillingWebhook(w http.ResponseWriter, r *http.Request) {
 	event.Plan = strings.ToLower(strings.TrimSpace(event.Plan))
 	event.Provider = strings.TrimSpace(event.Provider)
 	event.SubscriptionID = strings.TrimSpace(event.SubscriptionID)
-	if event.EventID == "" || len(event.EventID)>191 || event.UserID<1 || event.SubscriptionID=="" || len(event.SubscriptionID)>191 {
+	if event.EventID == "" || len(event.EventID)>191 || event.UserID<1 || event.SubscriptionID=="" || len(event.SubscriptionID)>191 || len(event.CustomerID)>191 {
 		apiError(w, shared.ErrBadRequest("event_id, positive user_id and subscription_id are required")); return
 	}
 	if event.Plan!="free" && event.Plan!="pro" && event.Plan!="advanced" { apiError(w, shared.ErrBadRequest("unknown subscription plan")); return }
@@ -99,12 +99,13 @@ func (s *Server) handleBillingWebhook(w http.ResponseWriter, r *http.Request) {
 	tx,err:=s.db.conn.BeginTx(r.Context(),nil); if err!=nil { apiError(w,shared.ErrInternal("could not begin billing event")); return }; defer tx.Rollback()
 	result,err:=tx.ExecContext(r.Context(),`INSERT IGNORE INTO billing_webhook_events(event_id,event_type,occurred_at,payload_sha256) VALUES(?,?,?,?)`,event.EventID,event.Type,occurred,hex.EncodeToString(digest[:]))
 	if err!=nil { apiError(w,shared.ErrInternal("could not record billing event")); return }
-	affected,_:=result.RowsAffected()
+	affected,rowsErr:=result.RowsAffected()
+	if rowsErr!=nil { apiError(w,shared.ErrInternal("could not inspect billing event insert")); return }
 	if affected==0 {
 		var previousDigest string
 		if err=tx.QueryRowContext(r.Context(),`SELECT payload_sha256 FROM billing_webhook_events WHERE event_id=?`,event.EventID).Scan(&previousDigest); err!=nil { apiError(w,shared.ErrInternal("could not verify duplicate billing event")); return }
 		if previousDigest!=hex.EncodeToString(digest[:]) { apiError(w,shared.ErrConflict("billing event ID was reused with a different payload")); return }
-		_=tx.Commit(); writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"duplicate":true}); return
+		if err:=tx.Commit(); err!=nil { apiError(w,shared.ErrInternal("could not commit duplicate billing event")); return }; writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"duplicate":true}); return
 	}
 	var existingOwner int64
 	ownerErr:=tx.QueryRowContext(r.Context(),`SELECT user_id FROM user_subscriptions WHERE provider=? AND external_subscription_id=? FOR UPDATE`,event.Provider,event.SubscriptionID).Scan(&existingOwner)
@@ -113,8 +114,9 @@ func (s *Server) handleBillingWebhook(w http.ResponseWriter, r *http.Request) {
 	var exists int
 	if err=tx.QueryRowContext(r.Context(),`SELECT COUNT(*) FROM users WHERE id=?`,event.UserID).Scan(&exists); err!=nil || exists!=1 { apiError(w,shared.ErrNotFound("billing account not found")); return }
 	var lastEvent sql.NullTime
-	_ = tx.QueryRowContext(r.Context(),`SELECT last_event_at FROM user_subscriptions WHERE provider=? AND external_subscription_id=? FOR UPDATE`,event.Provider,event.SubscriptionID).Scan(&lastEvent)
-	if lastEvent.Valid && !occurred.After(lastEvent.Time) { _=tx.Commit(); writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"stale":true}); return }
+	lastEventErr:=tx.QueryRowContext(r.Context(),`SELECT last_event_at FROM user_subscriptions WHERE provider=? AND external_subscription_id=? FOR UPDATE`,event.Provider,event.SubscriptionID).Scan(&lastEvent)
+	if lastEventErr!=nil && lastEventErr!=sql.ErrNoRows { apiError(w,shared.ErrInternal("could not check subscription event ordering")); return }
+	if lastEvent.Valid && !occurred.After(lastEvent.Time) { if err:=tx.Commit(); err!=nil { apiError(w,shared.ErrInternal("could not commit stale billing event")); return }; writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"stale":true}); return }
 	status:="active"
 	if event.Type=="subscription.canceled" { status="canceled" } else if event.Type=="subscription.expired" { status="expired" } else if event.Type=="subscription.payment_failed" { status="past_due" } else if event.Status=="trialing" { status="trialing" }
 	_,err=tx.ExecContext(r.Context(),`INSERT INTO user_subscriptions(user_id,plan_code,status,provider,external_customer_id,external_subscription_id,current_period_start,current_period_end,cancel_at_period_end,last_event_at) VALUES(?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE user_id=VALUES(user_id),plan_code=VALUES(plan_code),status=VALUES(status),external_customer_id=VALUES(external_customer_id),current_period_start=VALUES(current_period_start),current_period_end=VALUES(current_period_end),cancel_at_period_end=VALUES(cancel_at_period_end),last_event_at=VALUES(last_event_at)`,event.UserID,event.Plan,status,event.Provider,nullIfEmpty(event.CustomerID),event.SubscriptionID,periodStart,periodEnd,event.CancelAtPeriodEnd,occurred)
