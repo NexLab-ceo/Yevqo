@@ -592,6 +592,36 @@ func (db *DB) ListUsers(ctx context.Context, limit, offset int) ([]shared.User, 
 	return out, total, rows.Err()
 }
 
+func (db *DB) ListUsersFiltered(ctx context.Context, limit, offset int, search, status string) ([]shared.User, int, error) {
+	search = strings.TrimSpace(search)
+	if len(search) > 100 { search = search[:100] }
+	escaped := strings.NewReplacer("\\", "\\\\", "%", "\\%", "_", "\\_").Replace(search)
+	pattern := "%" + escaped + "%"
+	where := `WHERE (? = '' OR username LIKE ? ESCAPE '\\' OR email LIKE ? ESCAPE '\\' OR CAST(id AS CHAR) = ?)
+		AND (? = '' OR status = ?)`
+	var total int
+	if err := db.conn.QueryRowContext(ctx, `SELECT COUNT(*) FROM users `+where, search, pattern, pattern, search, status, status).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count filtered users: %w", err)
+	}
+	query := `
+		SELECT id, username, email, password_hash, status,
+		       referral_code, referred_by, bonus_devices, max_devices,
+		       created_at, last_seen
+		FROM users ` + where + ` ORDER BY created_at DESC LIMIT ? OFFSET ?`
+	rows, err := db.conn.QueryContext(ctx, query, search, pattern, pattern, search, status, status, limit, offset)
+	if err != nil { return nil, 0, fmt.Errorf("query filtered users: %w", err) }
+	defer rows.Close()
+	var out []shared.User
+	for rows.Next() {
+		var u shared.User
+		if err := rows.Scan(&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.Status, &u.ReferralCode, &u.ReferredBy, &u.BonusDevices, &u.MaxDevices, &u.CreatedAt, &u.LastSeen); err != nil {
+			return nil, 0, fmt.Errorf("scan filtered user: %w", err)
+		}
+		out = append(out, u)
+	}
+	return out, total, rows.Err()
+}
+
 func (db *DB) GetAdminStats(ctx context.Context) (map[string]interface{}, error) {
 	stats := map[string]interface{}{}
 
