@@ -125,7 +125,7 @@
     }
 
     async function loadPlatformAdmins() {
-        if (!isPlatformOwner) return;
+        if (adminRole !== 'owner') return;
         platformAdminsLoading = true;
         const res = await adminListPlatformAdmins();
         platformAdminsLoading = false;
