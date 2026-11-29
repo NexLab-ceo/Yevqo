@@ -54,7 +54,6 @@
     <div class="plan-name">{plan.name}</div>
     <div class="plan-price">{formatPlanPrice(plan)} <small>{plan.billing_period==='year'?'/ год':'/ месяц'}</small></div>
     <ul>
-     <li>{plan.max_agents<0?'Без ограничений по Android Agent':plan.max_agents+' подключённый Android Agent'}</li>
      <li>{plan.api_enabled?'Yevqo REST API и API keys':'REST API не включён'}</li>
      <li>Основные возможности проектов и деплоя</li>
     </ul>

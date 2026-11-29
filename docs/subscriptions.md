@@ -6,21 +6,21 @@ These are platform subscriptions, separate from any future Hosting/provider plan
 
 The additive migration `035_subscription_catalog.sql` seeds the following defaults only when a plan row does not already exist:
 
-| Plan | Default price | Android Agent limit | REST API |
-|---|---:|---:|---|
-| Free | €0/month | 1 | Disabled |
-| Pro | Free during development (temporarily €0/month) | Unlimited | Enabled |
-| Advanced | €10.99/month | Unlimited | Enabled |
+| Plan | Default price | REST API |
+|---|---:|---|
+| Free | €0/month | Disabled |
+| Pro | Free during development (temporarily €0/month) | Enabled |
+| Advanced | €10.99/month | Enabled |
 
-The catalog is stored in `subscription_plans` and is the single source of truth for the Admin UI, public profile and server-side entitlement checks. Administrators can edit monthly EUR prices, Android Agent limits and REST API access from Admin → Subscriptions. Use `-1` for an unlimited Agent allowance. Free remains €0. Pro is temporarily €0 during development and any Free account can activate it from Profile; the server checks the catalog price inside a transaction, so free activation stops immediately when Pro's price is changed above zero. Once Pro has a non-zero price, self-service activation is disabled and checkout is available only when the separate billing server is configured. Catalog changes are returned by `GET /api/subscriptions` and affect new Agent registrations and API authorization immediately; they do not automatically change existing account assignments or disconnect devices already registered above a newly lowered limit.
+The catalog is stored in `subscription_plans` and is the single source of truth for the Admin UI, public profile and server-side entitlement checks. Administrators can edit monthly EUR prices and REST API access from Admin → Subscriptions. Every plan supports an unlimited number of connected devices; the legacy `max_agents` catalog field is retained for compatibility and is always stored as `-1`. Device counts are not a subscription entitlement. Free remains €0. Pro is temporarily €0 during development and any Free account can activate it from Profile; the server checks the catalog price inside a transaction, so free activation stops immediately when Pro's price is changed above zero. Once Pro has a non-zero price, self-service activation is disabled and checkout is available only when the separate billing server is configured. Catalog changes are returned by `GET /api/subscriptions` and affect API authorization immediately.
 
 ## Device resource policy
 
 CPU and RAM on a user's own connected device are **not subscription quotas**. Yevqo must not impose CPU/RAM caps on devices that belong to users, nor reserve or throttle their hardware based on the user's plan. The device owner remains in control of how the device's resources are used. Yevqo may display reported CPU/RAM usage and provide informational high-load or low-memory warnings; monitoring must not silently turn into resource enforcement. Any future per-project process limits are optional, explicitly configured by that device's owner, and only available where the operating system/runtime can enforce them safely. Resource isolation and quotas on a separately provisioned Linux executor are a distinct feature and must be controlled by that executor's owner, not inferred from an Android user's subscription.
 
-The public profile reads the full public catalog (`name`, `price_cents`, `currency`, `billing_period`, `max_agents`, `api_enabled`, and `sort_order`) from `GET /api/subscriptions`; the Admin page reads and writes the same catalog. The backend remains authoritative: the browser never supplies a price or entitlement to activation/checkout, Agent pairing reads the plan's current `max_agents`, and API-key/Bearer access reads the plan's current `api_enabled` value. Agent limits are enforced during device registration. REST API access is checked when managing API keys and for every Bearer API request. Disabling API access for a plan revokes active keys belonging to accounts on that plan.
+The public profile reads the public catalog (`name`, `price_cents`, `currency`, `billing_period`, `api_enabled`, and `sort_order`) from `GET /api/subscriptions`; the Admin page reads and writes the same catalog. The legacy `max_agents` field is returned as `-1` for compatibility and is never used to restrict pairing. The backend remains authoritative: the browser never supplies a price or entitlement to activation/checkout, and API-key/Bearer access reads the plan's current `api_enabled` value. REST API access is checked when managing API keys and for every Bearer API request. Disabling API access for a plan revokes active keys belonging to accounts on that plan.
 
-Advanced currently inherits the same implemented API/device entitlements as Pro by default. Agent Network, expanded analytics, automation, security capabilities and additional resource limits remain planned; do not advertise them as active until implemented and verified.
+Advanced currently inherits the same implemented API entitlement as Pro by default; all plans support unlimited devices. Agent Network, expanded analytics, automation, security capabilities and additional resource limits remain planned; do not advertise them as active until implemented and verified.
 
 ## Account assignment
 
