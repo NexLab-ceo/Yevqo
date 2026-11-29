@@ -393,6 +393,7 @@ export async function adminSetUserPlan(id, plan) {
 export async function listPublicSubscriptionPlans() { return request('GET', '/api/subscriptions'); }
 export async function getCurrentSubscription() { return request('GET', '/api/subscriptions/current'); }
 export async function createSubscriptionCheckout(plan) { return request('POST', '/api/subscriptions/checkout', { plan }); }
+export async function activateFreeSubscription(plan = 'pro') { return request('POST', '/api/subscriptions/activate-free', { plan }); }
 export async function createSubscriptionPortal() { return request('POST', '/api/subscriptions/portal'); }
 export async function adminGetSubscriptionPlans() { return request('GET', '/admin/api/subscriptions'); }
 export async function adminSaveSubscriptionPlans(plans) { return request('PUT', '/admin/api/subscriptions', { plans }); }
