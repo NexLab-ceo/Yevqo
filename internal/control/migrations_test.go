@@ -223,12 +223,12 @@ func TestPlatformAdminAuditOutcome(t *testing.T) {
 func TestMigrationContentHashDetectsEditedAppliedMigration(t *testing.T) {
 	original := []byte("CREATE TABLE example (id BIGINT);\n")
 	applied := migrationContentHash(original)
-	if got := migrationContentHash(original); got != applied {
-		t.Fatalf("same migration content produced different hash: %q != %q", got, applied)
+	if err := verifyAppliedMigrationChecksum("041_example.sql", applied, original); err != nil {
+		t.Fatalf("unchanged applied migration was rejected: %v", err)
 	}
 	changed := []byte("CREATE TABLE example (id BIGINT, name VARCHAR(64));\n")
-	if got := migrationContentHash(changed); got == applied {
-		t.Fatal("edited migration unexpectedly retained its original checksum")
+	if err := verifyAppliedMigrationChecksum("041_example.sql", applied, changed); err == nil || !strings.Contains(err.Error(), "checksum mismatch") {
+		t.Fatalf("edited applied migration must fail with checksum mismatch, got: %v", err)
 	}
 }
 
