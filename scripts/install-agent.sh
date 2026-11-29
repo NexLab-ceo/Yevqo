@@ -3,6 +3,8 @@
 # Запуск: bash scripts/install-agent.sh
 
 set -e
+PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
+source "$(dirname "$0")/termux-pkg.sh"
 
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -31,46 +33,46 @@ log "data root: $DATA_ROOT"
 # ============================================================
 log "installing dependencies..."
 
-pkg update -y >/dev/null 2>&1 || true
+termux_pkg update -y >/dev/null 2>&1 || true
 
 if ! command -v go >/dev/null 2>&1; then
     log "  → installing Go"
-    pkg install -y golang
+    termux_pkg install -y golang
 fi
 
 if ! command -v php >/dev/null 2>&1; then
     log "  → installing PHP"
-    pkg install -y php
+    termux_pkg install -y php
 fi
 
 if ! command -v openssl >/dev/null 2>&1; then
     log "  → installing OpenSSL (PostgreSQL TLS certificates)"
-    pkg install -y openssl
+    termux_pkg install -y openssl
 fi
 
 if ! command -v git >/dev/null 2>&1; then
     log "  → installing Git"
-    pkg install -y git
+    termux_pkg install -y git
 fi
 
 if ! command -v tailscale >/dev/null 2>&1; then
     log "  → installing Tailscale"
-    pkg install -y tailscale || warn "Tailscale install failed"
+    termux_pkg install -y tailscale || warn "Tailscale install failed"
 fi
 
 if ! command -v cloudflared >/dev/null 2>&1; then
     log "  → installing cloudflared"
-    pkg install -y cloudflared || warn "cloudflared not in repo, install manually"
+    termux_pkg install -y cloudflared || warn "cloudflared not in repo, install manually"
 fi
 
 if ! command -v sv >/dev/null 2>&1; then
     log "  → installing termux-services"
-    pkg install -y termux-services
+    termux_pkg install -y termux-services
 fi
 
 if ! command -v protoc >/dev/null 2>&1; then
     log "  → installing protobuf"
-    pkg install -y protobuf
+    termux_pkg install -y protobuf
 fi
 
 # ============================================================
