@@ -53,6 +53,7 @@ Validate shell scripts and migration synchronizer:
     sh -n packaging/postinst-agent
     sh -n packaging/sync-migrations.sh
     bash scripts/test-migration-sync.sh
+bash scripts/test-termux-pkg-fallback.sh
 
 ## CI and packages
 
