@@ -1200,7 +1200,7 @@ func (m *ProcessManager) ListSiteReleases(siteID, runtime string) ([]shared.Site
 		rel, relErr := filepath.Rel(releasesRoot, resolved)
 		if relErr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) { continue }
 		date := ""
-		if dateBytes, gitErr := gitCommand("-C", resolved, "show", "-s", "--format=%cI", "HEAD").Output(); gitErr == nil {
+		if dateBytes, gitErr := runGitCommand(context.Background(), resolved, os.Environ(), "-C", resolved, "show", "-s", "--format=%cI", "HEAD"); gitErr == nil {
 			date = strings.TrimSpace(string(dateBytes))
 		}
 		out = append(out, shared.SiteRelease{Commit:entry.Name(), Date:date, Active:entry.Name()==activeCommit, Runtime:runtime})
