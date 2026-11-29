@@ -791,7 +791,7 @@ func findPIDBySite(dataRoot, siteID string) int {
 	// Ищем php -S, который был запущен из папки этого сайта.
 	pattern := filepath.Join(dataRoot, "sites", siteID)
 	cmd := exec.Command("pgrep", "-f", pattern)
-	out, err := cmd.Output()
+	out, err := runCommandOutputWithFallback(context.Background(), cmd)
 	if err != nil {
 		return 0
 	}
