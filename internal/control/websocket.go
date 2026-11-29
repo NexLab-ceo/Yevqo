@@ -249,7 +249,8 @@ func (c *AgentConn) handleAuth(srv *Server, req *shared.AuthRequest) {
 		Architecture: req.Architecture,
 		Capabilities: req.Capabilities,
 	}
-	user.IsAdmin = srv.isPlatformAdmin(ctx, user.ID, user.Username)
+	user.AdminRole = srv.platformAdminRole(ctx, user.ID, user.Username)
+	user.IsAdmin = user.AdminRole != ""
 	device, err = srv.db.UpsertDevice(ctx, device, user.IsAdmin)
 	if err != nil {
 		var apiErr *shared.APIError
