@@ -14,6 +14,10 @@ The additive migration `035_subscription_catalog.sql` seeds the following defaul
 
 The catalog is stored in `subscription_plans`. Administrators can edit monthly EUR prices, Android Agent limits and REST API access from Admin → Subscriptions. Use `-1` for an unlimited Agent allowance. Free remains €0. Changes affect new Agent registrations and API authorization immediately; they do not automatically change account assignments or disconnect devices already registered above a newly lowered limit.
 
+## Device resource policy
+
+CPU and RAM on a user's own connected device are **not subscription quotas**. Yevqo must not impose CPU/RAM caps on devices that belong to users, nor reserve or throttle their hardware based on the user's plan. The device owner remains in control of how the device's resources are used. Yevqo may display reported CPU/RAM usage and provide informational high-load or low-memory warnings; monitoring must not silently turn into resource enforcement. Any future per-project process limits are optional, explicitly configured by that device's owner, and only available where the operating system/runtime can enforce them safely. Resource isolation and quotas on a separately provisioned Linux executor are a distinct feature and must be controlled by that executor's owner, not inferred from an Android user's subscription.
+
 The public profile reads the same catalog from `GET /api/subscriptions`, so displayed prices and current Agent/API entitlements stay aligned with the server. Agent limits are enforced during device registration. REST API access is checked when managing API keys and for every Bearer API request. Disabling API access for a plan revokes active keys belonging to accounts on that plan.
 
 Advanced currently inherits the same implemented API/device entitlements as Pro by default. Agent Network, expanded analytics, automation, security capabilities and additional resource limits remain planned; do not advertise them as active until implemented and verified.
