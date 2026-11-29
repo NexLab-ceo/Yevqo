@@ -674,3 +674,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-29 — Дополнительная проверка Android launch path: Agent определяет Android по runtime target даже если PREFIX не экспортирован, а установка cloudflared на Android всегда выбирает нативный Termux repository path вместо скачивания Linux ELF. Перезапуск/обновление Agent больше не конкатенируют PREFIX/service в shell source: значения передаются позиционными аргументами, а detached child process освобождает Process handle. CI для Go/frontend/package после этих изменений ожидается; физическая проверка на Termux не выполнена.
+
+
+- 2026-11-29 — Исправлена семантика Cloudflare API ошибок: если Control Plane не может установить cloudflared через Agent (включая timeout/ошибку Agent-команды), endpoint теперь возвращает HTTP 502 Bad Gateway вместо вводящего в заблуждение HTTP 400. Добавлен общий APIError constructor ErrBadGateway; troubleshooting guide обновлён. Проверка CI ожидается.
