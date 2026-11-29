@@ -96,14 +96,20 @@ func (s *Server) handleControlPlaneBackup(w http.ResponseWriter, r *http.Request
 	}
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
-	if err := cmd.Start(); err != nil {
+	startedCmd, startErr := startControlCommandWithFallback(ctx, cmd)
+	if startErr != nil {
 		apiError(w, shared.ErrInternal("could not start database dump"))
 		return
+	}
+	if startedCmd != cmd {
+		if writer, ok := cmd.Stdout.(*os.File); ok {
+			_ = writer.Close()
+		}
 	}
 	gz := gzip.NewWriter(out)
 	_, copyErr := io.Copy(gz, stdout)
 	closeErr := gz.Close()
-	waitErr := cmd.Wait()
+	waitErr := startedCmd.Wait()
 	if copyErr != nil || closeErr != nil || waitErr != nil {
 		apiError(w, shared.ErrInternal("database backup failed: " + strings.TrimSpace(stderr.String())))
 		return
