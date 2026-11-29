@@ -178,10 +178,10 @@ func (s *Server) handleProjectByID(w http.ResponseWriter,r *http.Request) {
 	}
 	switch r.Method {
 	case http.MethodGet:
-		rows,err:=s.db.conn.QueryContext(r.Context(),`SELECT d.id,d.hostname,d.device_id FROM project_devices pd JOIN devices d ON d.id=pd.device_id WHERE pd.project_id=? AND d.user_id=?`,id,ownerID)
+		rows,err:=s.db.conn.QueryContext(r.Context(),`SELECT d.id,COALESCE(NULLIF(d.display_name,''),d.hostname),d.device_id FROM project_devices pd JOIN devices d ON d.id=pd.device_id WHERE pd.project_id=? AND d.user_id=?`,id,ownerID)
 		if err!=nil { apiError(w,shared.ErrInternal("could not load project devices"));return }
 		devices:=make([]map[string]interface{},0); for rows.Next(){var did int64;var host,uuid string;if rows.Scan(&did,&host,&uuid)==nil{devices=append(devices,map[string]interface{}{"id":did,"hostname":host,"device_id":uuid})}};rows.Close()
-		srows,err:=s.db.conn.QueryContext(r.Context(),`SELECT ps.device_id,ps.site_id,d.hostname FROM project_sites ps JOIN devices d ON d.id=ps.device_id WHERE ps.project_id=? AND d.user_id=?`,id,ownerID)
+		srows,err:=s.db.conn.QueryContext(r.Context(),`SELECT ps.device_id,ps.site_id,COALESCE(NULLIF(d.display_name,''),d.hostname) FROM project_sites ps JOIN devices d ON d.id=ps.device_id WHERE ps.project_id=? AND d.user_id=?`,id,ownerID)
 		if err!=nil { apiError(w,shared.ErrInternal("could not load project sites"));return }
 		sites:=make([]map[string]interface{},0);for srows.Next(){var did int64;var sid,host string;if srows.Scan(&did,&sid,&host)==nil{sites=append(sites,map[string]interface{}{"device_id":did,"site_id":sid,"device_name":host})}};srows.Close()
 		dbRows,err:=s.db.conn.QueryContext(r.Context(),`SELECT ds.id,ds.device_id,ds.name,ds.engine,ds.status FROM project_database_servers pds JOIN database_servers ds ON ds.id=pds.database_server_id WHERE pds.project_id=? AND ds.user_id=? ORDER BY ds.created_at DESC`,id,ownerID)
@@ -531,11 +531,11 @@ func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
 		if accessErr != nil { apiError(w, accessErr); return }
 		projectID, ownerID = parsed, resolved
 	}
-	query := `SELECT l.id,l.action,l.details,l.ip,l.created_at,l.device_id,COALESCE(d.hostname,'')
+	query := `SELECT l.id,l.action,l.details,l.ip,l.created_at,l.device_id,COALESCE(NULLIF(d.display_name,''),d.hostname,'')
 		FROM logs l LEFT JOIN devices d ON d.id=l.device_id WHERE l.user_id=?`
 	args := []interface{}{ownerID}
 	if projectID > 0 {
-		query = `SELECT l.id,l.action,l.details,l.ip,l.created_at,l.device_id,COALESCE(d.hostname,'')
+		query = `SELECT l.id,l.action,l.details,l.ip,l.created_at,l.device_id,COALESCE(NULLIF(d.display_name,''),d.hostname,'')
 			FROM logs l LEFT JOIN devices d ON d.id=l.device_id
 			WHERE (l.user_id=? OR l.user_id IN (SELECT wm.member_user_id FROM workspace_members wm WHERE wm.owner_user_id=? AND wm.status='active'))`
 		args = []interface{}{ownerID, ownerID}
@@ -838,7 +838,7 @@ func (s *Server) handleDomains(w http.ResponseWriter, r *http.Request) {
 		if accessErr != nil { apiError(w, accessErr); return }
 		projectID, ownerID = parsed, resolved
 	}
-	query := `SELECT st.device_id,st.site_id,st.domain,st.port,st.status,COALESCE(d.hostname,'Android host')
+	query := `SELECT st.device_id,st.site_id,st.domain,st.port,st.status,COALESCE(NULLIF(d.display_name,''),d.hostname,'Android host')
 		FROM sites st JOIN devices d ON d.id=st.device_id
 		WHERE d.user_id=? AND st.domain IS NOT NULL AND st.domain<>''`
 	args := []interface{}{ownerID}
@@ -869,7 +869,7 @@ func (s *Server) handleDeployments(w http.ResponseWriter, r *http.Request) {
 		if accessErr != nil { apiError(w, accessErr); return }
 		projectID, ownerID = parsed, resolved
 	}
-	query := `SELECT l.id,l.action,l.details,l.created_at,COALESCE(d.hostname,'')
+	query := `SELECT l.id,l.action,l.details,l.created_at,COALESCE(NULLIF(d.display_name,''),d.hostname,'')
 		FROM logs l LEFT JOIN devices d ON d.id=l.device_id
 		WHERE l.user_id=? AND l.action IN ('site_deploy','site_rebuild','site_rollback','site_restart')`
 	args := []interface{}{ownerID}
@@ -920,7 +920,7 @@ func (s *Server) handleMonitoring(w http.ResponseWriter, r *http.Request) {
 		if CanWorkspaceAction(role, "database.read") {
 			_ = s.db.conn.QueryRowContext(r.Context(), `SELECT COUNT(*) FROM project_database_servers pds JOIN database_servers ds ON ds.id=pds.database_server_id WHERE pds.project_id=? AND ds.user_id=?`, projectID, ownerID).Scan(&totalDB)
 		}
-		rows, err = s.db.conn.QueryContext(r.Context(), `SELECT d.id,COALESCE(d.hostname,'Android host'),d.status,d.agent_version,d.last_seen,
+		rows, err = s.db.conn.QueryContext(r.Context(), `SELECT d.id,COALESCE(NULLIF(d.display_name,''),d.hostname,'Android host'),d.status,d.agent_version,d.last_seen,
 			(SELECT COUNT(*) FROM project_sites ps WHERE ps.project_id=? AND ps.device_id=d.id),
 			(SELECT COUNT(*) FROM project_sites ps JOIN sites st ON st.device_id=ps.device_id AND st.site_id=ps.site_id WHERE ps.project_id=? AND ps.device_id=d.id AND st.status='running'),
 			m.cpu_percent,m.load_1m,m.memory_total_bytes,m.memory_available_bytes,m.storage_total_bytes,m.storage_available_bytes,m.temperature_celsius,m.captured_at
@@ -933,7 +933,7 @@ func (s *Server) handleMonitoring(w http.ResponseWriter, r *http.Request) {
 		_ = s.db.conn.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM sites st JOIN devices d ON d.id=st.device_id WHERE d.user_id=?", ownerID).Scan(&totalSites)
 		_ = s.db.conn.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM sites st JOIN devices d ON d.id=st.device_id WHERE d.user_id=? AND st.status='running'", ownerID).Scan(&runningSites)
 		_ = s.db.conn.QueryRowContext(r.Context(), "SELECT COUNT(*) FROM database_servers WHERE user_id=?", ownerID).Scan(&totalDB)
-		rows, err = s.db.conn.QueryContext(r.Context(), `SELECT d.id,COALESCE(d.hostname,'Android host'),d.status,d.agent_version,d.last_seen,
+		rows, err = s.db.conn.QueryContext(r.Context(), `SELECT d.id,COALESCE(NULLIF(d.display_name,''),d.hostname,'Android host'),d.status,d.agent_version,d.last_seen,
 			(SELECT COUNT(*) FROM sites st WHERE st.device_id=d.id),
 			(SELECT COUNT(*) FROM sites st WHERE st.device_id=d.id AND st.status='running'),
 			m.cpu_percent,m.load_1m,m.memory_total_bytes,m.memory_available_bytes,m.storage_total_bytes,m.storage_available_bytes,m.temperature_celsius,m.captured_at

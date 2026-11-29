@@ -171,7 +171,7 @@
                 <Card padding="sm">
                     <div class="device-row">
                         <div class="device-info">
-                            <div class="device-name">{device.hostname || device.device_id.slice(0, 8)}</div>
+                            <div class="device-name">{device.display_name || device.hostname || device.device_id.slice(0, 8)}</div>
                             <div class="device-meta">
                                 {device.device_id.slice(0, 8)} · {device.tailscale_ip || 'без IP'}
                             </div>

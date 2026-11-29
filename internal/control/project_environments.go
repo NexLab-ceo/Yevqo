@@ -147,7 +147,7 @@ func (s *Server) handleProjectEnvironments(w http.ResponseWriter, r *http.Reques
 		}
 		switch r.Method {
 		case http.MethodGet:
-			rows, err := s.db.conn.QueryContext(r.Context(), "SELECT es.device_id,es.site_id,COALESCE(d.hostname,'Android host') FROM project_environment_sites es JOIN devices d ON d.id=es.device_id WHERE es.environment_id=? AND es.project_id=? AND d.user_id=? ORDER BY es.site_id", environmentID, projectID, ownerID)
+			rows, err := s.db.conn.QueryContext(r.Context(), "SELECT es.device_id,es.site_id,COALESCE(NULLIF(d.display_name,''),d.hostname,'Android host') FROM project_environment_sites es JOIN devices d ON d.id=es.device_id WHERE es.environment_id=? AND es.project_id=? AND d.user_id=? ORDER BY es.site_id", environmentID, projectID, ownerID)
 			if err != nil {
 				apiError(w, shared.ErrInternal("could not load environment applications"))
 				return

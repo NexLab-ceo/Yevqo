@@ -200,7 +200,7 @@
                                 <label for="device">Устройство</label>
                                 <select id="device" bind:value={deviceId}>
                                     {#each devices as device}
-                                        <option value={String(device.id)}>{device.hostname || device.name || 'Android device'} · {device.status === 'online' ? 'Online' : 'Offline'}</option>
+                                        <option value={String(device.id)}>{device.display_name || device.hostname || device.name || 'Android device'} · {device.status === 'online' ? 'Online' : 'Offline'}</option>
                                     {/each}
                                 </select>
                                 {#if selectedDevice}
@@ -260,7 +260,7 @@
                 {:else}
                     <section class="form-section">
                         <div class="section-heading"><h3>Configuration summary</h3><p>Проверьте параметры перед передачей задачи агенту.</p></div>
-                        <div class="review-group"><h4>Engine & Device <button on:click={() => step = 0}>Изменить</button></h4><dl><div><dt>Engine</dt><dd>{engine}</dd></div><div><dt>Server name</dt><dd>{serverName}</dd></div><div><dt>Device</dt><dd>{selectedDevice?.hostname || selectedDevice?.name || deviceId || 'Не выбрано'}</dd></div><div><dt>Version</dt><dd>{version === 'latest' ? 'Latest stable' : 'Specific version'}</dd></div></dl></div>
+                        <div class="review-group"><h4>Engine & Device <button on:click={() => step = 0}>Изменить</button></h4><dl><div><dt>Engine</dt><dd>{engine}</dd></div><div><dt>Server name</dt><dd>{serverName}</dd></div><div><dt>Device</dt><dd>{selectedDevice?.display_name || selectedDevice?.hostname || selectedDevice?.name || deviceId || 'Не выбрано'}</dd></div><div><dt>Version</dt><dd>{version === 'latest' ? 'Latest stable' : 'Specific version'}</dd></div></dl></div>
                         <div class="review-group"><h4>Storage & Resources <button on:click={() => step = 1}>Изменить</button></h4><dl><div><dt>Data directory</dt><dd class="mono">{dataDirectory}</dd></div><div><dt>Storage limit</dt><dd>{formatStorage(storageLimit)}</dd></div><div><dt>RAM budget</dt><dd>{ramBudget === 'auto' ? 'Auto' : ramBudget + ' MB'}</dd></div><div><dt>Max connections</dt><dd>{maxConnections}</dd></div><div><dt>Auto-start</dt><dd>{autoStart ? 'Enabled (if supported)' : 'Disabled'}</dd></div></dl></div>
                         <div class="review-group"><h4>Network & Security <button on:click={() => step = 2}>Изменить</button></h4><dl><div><dt>Bind address</dt><dd class="mono">{bindAddress}</dd></div><div><dt>Port</dt><dd>{port}</dd></div><div><dt>Network</dt><dd>{networkAccess === 'private' ? 'Private network' : 'Custom interface'}</dd></div><div><dt>Remote access</dt><dd>{remoteAccess ? 'Enabled — firewall required' : 'Disabled'}</dd></div><div><dt>SSL / TLS</dt><dd>{sslMode}</dd></div></dl></div>
                         <div class="notice warning"><strong>Backend integration is pending.</strong> The current Agent protocol has no database-server install, configure, or rollback commands. This step will not execute shell commands or change the device.</div>

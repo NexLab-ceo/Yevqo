@@ -251,7 +251,7 @@ func (s *Server) handleProjectRepositoryChecks(w http.ResponseWriter,r *http.Req
 func (s *Server) handleProjectRepositorySites(w http.ResponseWriter,r *http.Request,userID,projectID,ownerID int64){
 	switch r.Method{
 	case http.MethodGet:
-		rows,err:=s.db.conn.QueryContext(r.Context(),`SELECT prs.device_id,prs.site_id,prs.auto_deploy_enabled,COALESCE(d.hostname,''),COALESCE(st.github_webhook_enabled,FALSE),prs.deploy_branch FROM project_repository_sites prs JOIN devices d ON d.id=prs.device_id JOIN sites st ON st.device_id=prs.device_id AND st.site_id=prs.site_id WHERE prs.project_id=? ORDER BY d.hostname,prs.site_id`,projectID)
+		rows,err:=s.db.conn.QueryContext(r.Context(),`SELECT prs.device_id,prs.site_id,prs.auto_deploy_enabled,COALESCE(NULLIF(d.display_name,''),d.hostname,''),COALESCE(st.github_webhook_enabled,FALSE),prs.deploy_branch FROM project_repository_sites prs JOIN devices d ON d.id=prs.device_id JOIN sites st ON st.device_id=prs.device_id AND st.site_id=prs.site_id WHERE prs.project_id=? ORDER BY COALESCE(NULLIF(d.display_name,''),d.hostname),prs.site_id`,projectID)
 		if err!=nil{apiError(w,shared.ErrInternal("could not load repository deployment targets"));return};defer rows.Close()
 		out:=make([]map[string]interface{},0);for rows.Next(){var did int64;var sid,host,branch string;var auto,webhook bool;if err:=rows.Scan(&did,&sid,&auto,&host,&webhook,&branch);err!=nil{apiError(w,shared.ErrInternal("could not read repository deployment targets"));return};out=append(out,map[string]interface{}{"device_id":did,"site_id":sid,"device_name":host,"branch":branch,"auto_deploy_enabled":auto,"webhook_enabled":webhook})}
 		writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"targets":out})
