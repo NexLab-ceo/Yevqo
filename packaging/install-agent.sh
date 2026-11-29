@@ -4,7 +4,9 @@ umask 077
 
 PAIRING_CODE="${1:-}"
 API_BASE="https://app.yevqo.cc.cd"
-RELEASE_API="https://api.github.com/repos/NexLab-ceo/veltrix-dock/releases/latest"
+UPDATE_BASE="https://app.yevqo.cc.cd/updates/agent"
+PACKAGE_VERSION="0.1.0-dev.1847"
+PACKAGE_SHA256="9c54bf56da1bf1e863ac6339e9da1af9d0b58e57ac819b3e2accdf932364b96f"
 PREFIX="${PREFIX:-/data/data/com.termux/files/usr}"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"; unset PAIRING_CODE' EXIT
@@ -28,21 +30,17 @@ fi
 [ -w /sdcard ] || fail "Grant Termux shared-storage access with termux-setup-storage, then run a fresh pairing command."
 command -v dpkg-deb >/dev/null 2>&1 || fail "Termux dpkg is unavailable."
 
-printf '==> Resolving the latest verified Yevqo Agent package\n'
-curl -fsSL --connect-timeout 20 --max-time 120 --retry 3 -H 'Accept: application/vnd.github+json' -H 'User-Agent: Yevqo-Installer' "$RELEASE_API" -o "$TMP/release.json"
-TAG="$(jq -er '.tag_name' "$TMP/release.json")"
-VERSION="${TAG#v}"
-case "$VERSION" in [0-9]*) ;; *) fail "Latest release tag is not a valid package version." ;; esac
+printf '==> Resolving the published Yevqo Agent package\n'
+VERSION="$PACKAGE_VERSION"
 ASSET="yevqo_${VERSION}_aarch64.deb"
-jq -e --arg name "$ASSET" '[.assets[]? | select(.name == $name)] | length == 1' "$TMP/release.json" >/dev/null || fail "Latest release is missing $ASSET."
-jq -e '[.assets[]? | select(.name == "SHA256SUMS")] | length == 1' "$TMP/release.json" >/dev/null || fail "Latest release has no SHA256SUMS."
-PACKAGE_URL="$(jq -er --arg name "$ASSET" '.assets[] | select(.name == $name) | .browser_download_url' "$TMP/release.json")"
-SUMS_URL="$(jq -er '.assets[] | select(.name == "SHA256SUMS") | .browser_download_url' "$TMP/release.json")"
+PACKAGE_URL="$UPDATE_BASE/$ASSET"
+SUMS_URL="$UPDATE_BASE/SHA256SUMS"
 curl -fL --connect-timeout 20 --max-time 300 --retry 3 "$PACKAGE_URL" -o "$TMP/$ASSET"
 curl -fsSL --connect-timeout 20 --max-time 120 --retry 3 "$SUMS_URL" -o "$TMP/SHA256SUMS"
-EXPECTED="$(awk -v file="$ASSET" '$2 == file {print $1; exit}' "$TMP/SHA256SUMS")"
+EXPECTED_FROM_FILE="$(awk -v file="$ASSET" '$2 == file {print $1; exit}' "$TMP/SHA256SUMS")"
+[ "$EXPECTED_FROM_FILE" = "$PACKAGE_SHA256" ] || fail "Published SHA256SUMS does not match the pinned Agent checksum."
 ACTUAL="$(sha256sum "$TMP/$ASSET" | awk '{print $1}')"
-[ -n "$EXPECTED" ] && [ "$EXPECTED" = "$ACTUAL" ] || fail "Package SHA-256 verification failed."
+[ "$ACTUAL" = "$PACKAGE_SHA256" ] || fail "Package SHA-256 verification failed."
 [ "$(dpkg-deb --field "$TMP/$ASSET" Package)" = "yevqo" ] || fail "Unexpected package name."
 [ "$(dpkg-deb --field "$TMP/$ASSET" Architecture)" = "aarch64" ] || fail "Unexpected package architecture."
 [ "$(dpkg-deb --field "$TMP/$ASSET" Version)" = "$VERSION" ] || fail "Unexpected package version."
