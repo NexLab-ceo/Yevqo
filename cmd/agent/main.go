@@ -5,6 +5,7 @@ package main
 import (
 	"context"
 	"flag"
+	"fmt"
 	"io"
 	"log"
 	"os"
@@ -25,7 +26,29 @@ func resolveAgentConfigPath(prefix, override, legacyConfig string) string {
 	return privateConfig
 }
 
+func runStaticServerCommand(args []string) error {
+	fs := flag.NewFlagSet("static-server", flag.ContinueOnError)
+	root := fs.String("root", "", "static document root")
+	port := fs.Int("port", 0, "loopback listen port")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *root == "" {
+		return fmt.Errorf("--root is required")
+	}
+	return agent.RunStaticServer(*root, *port)
+}
+
 func main() {
+	// Internal child mode: serve a static site without PHP/Python dependencies.
+	if len(os.Args) > 1 && os.Args[1] == "__serve-static" {
+		if err := runStaticServerCommand(os.Args[2:]); err != nil {
+			log.Printf("static server: %v", err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	// Флаги.
 	prefix := os.Getenv("PREFIX")
 	if prefix == "" { prefix = "/data/data/com.termux/files/usr" }
