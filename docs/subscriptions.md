@@ -26,6 +26,26 @@ Advanced currently inherits the same implemented API/device entitlements as Pro 
 
 Until billing is integrated, an administrator assigns Free, Pro or Advanced manually from Admin → Users → user details. The primary administrator retains unlimited access. Blocked accounts remain blocked regardless of plan assignment.
 
-## Billing status
+## External billing architecture
 
-Checkout, payment processing, recurring charges, invoices, cancellation, subscription periods and automatic plan activation are not implemented. Catalog prices are informational and do not initiate payment or create a paid subscription.
+Payment collection is intentionally hosted on a **separate billing server**. Yevqo does not store card data, call a payment processor, or expose payment-provider credentials. The billing server owns checkout, payment methods, recurring invoices, refunds, tax/VAT and its provider webhooks. Yevqo remains the source of truth for platform access and receives signed subscription lifecycle events.
+
+The Control Plane accepts events at `POST /api/subscriptions/webhook`. Configure `YEVQO_BILLING_WEBHOOK_SECRET` on the Yevqo server with a random secret of at least 32 characters. The billing server signs the exact UTF-8 request body using HMAC-SHA256 over `<unix_timestamp>.<raw_body>` and sends:
+- `X-Yevqo-Timestamp`: Unix seconds; maximum clock skew is five minutes.
+- `X-Yevqo-Signature`: lowercase hex HMAC-SHA256 (optionally prefixed with `sha256=`).
+
+The event JSON contract includes: `event_id` (globally unique), `type`, `occurred_at` (RFC3339), `user_id` (Yevqo account ID), `plan` (`free`, `pro`, `advanced`), `provider`, `customer_id`, `subscription_id`, `status`, `current_period_start`, `current_period_end`, and `cancel_at_period_end`.
+
+Supported event types are `subscription.activated`, `subscription.renewed`, `subscription.updated`, `subscription.canceled`, `subscription.expired`, and `subscription.payment_failed`. Yevqo verifies the signature and timestamp, validates the event, records event IDs transactionally, ignores duplicate and out-of-order events, stores the external subscription, and updates the account's plan only for accepted lifecycle transitions. Blocked accounts are never unblocked by billing events. Payment failures do not immediately remove paid access; the billing server must send `subscription.expired` when the paid period actually ends. Cancellation scheduled for period end preserves current access until the billing server sends the effective cancellation/expiry event.
+
+Example signing input:
+
+```text
+HMAC_SHA256(secret, unix_timestamp + "." + raw_json_body)
+```
+
+This webhook is the inbound entitlement synchronization boundary, not a payment processor. Checkout-session creation, customer portal links and outbound billing-server authentication still require the matching billing-server API to be configured and implemented; do not advertise self-service payment as available until both sides are deployed and tested.
+
+## Device resource policy
+
+CPU and RAM on a user's own connected device are **not subscription quotas**. Yevqo must not impose CPU/RAM caps on devices that belong to users, nor reserve or throttle their hardware based on the user's plan. The device owner remains in control of how the device's resources are used. Yevqo may display reported CPU/RAM usage and provide informational high-load or low-memory warnings; monitoring must not silently turn into resource enforcement. Any future per-project process limits are optional, explicitly configured by that device's owner, and only available where the operating system/runtime can enforce them safely. Resource isolation and quotas on a separately provisioned Linux executor are a distinct feature and must be controlled by that executor's owner, not inferred from an Android user's subscription.
