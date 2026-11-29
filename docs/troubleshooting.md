@@ -39,7 +39,7 @@ The Agent runtime launcher has an Android shell fallback for direct process-star
 
 ## 3. Cloudflare Tunnel installation or creation returns HTTP 400
 
-HTTP 400 is the Control Plane/API response; the Agent's command error is the useful cause.
+A failed Agent-side install is now returned as HTTP 502 (the upstream device operation failed); validation/precondition errors can still be HTTP 400. The Agent's command error is the useful cause.
 
 1. Open Admin → Logs/System and filter Cloudflare/Agent errors around the request time.
 2. Search by the diagnostic/request ID returned by the UI.
