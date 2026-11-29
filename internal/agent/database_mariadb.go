@@ -136,7 +136,7 @@ func ensureMariaDBSSL(dataDir string) (string, string, error) {
 	if !os.IsNotExist(certErr) || !os.IsNotExist(keyErr) { return "", "", fmt.Errorf("could not inspect MariaDB SSL certificate paths") }
 	openssl, err := exec.LookPath("openssl"); if err != nil { return "", "", fmt.Errorf("openssl is required for MariaDB SSL; install the Termux openssl package") }
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second); defer cancel()
-	out, err := exec.CommandContext(ctx, openssl, "req", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-x509", "-days", "3650", "-out", cert, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1").CombinedOutput()
+	out, err := runCommandCombinedOutputWithFallback(ctx, exec.CommandContext(ctx, openssl, "req", "-newkey", "rsa:2048", "-nodes", "-keyout", key, "-x509", "-days", "3650", "-out", cert, "-subj", "/CN=localhost", "-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"))
 	if err != nil { _ = os.Remove(cert); _ = os.Remove(key); return "", "", fmt.Errorf("generate MariaDB SSL certificate: %s", trimOutput(string(out))) }
 	if err := os.Chmod(key, 0o600); err != nil { return "", "", err }; if err := os.Chmod(cert, 0o644); err != nil { return "", "", err }
 	return cert, key, nil
@@ -161,7 +161,7 @@ func waitMariaDB(dataDir string, timeout time.Duration) error {
 	for time.Now().Before(deadline) {
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		args := append(mariaAdminArgs(dataDir), "ping")
-		out, e := exec.CommandContext(ctx, cli, args...).CombinedOutput(); cancel()
+		out, e := runCommandCombinedOutputWithFallback(ctx, exec.CommandContext(ctx, cli, args...)); cancel()
 		if e == nil && strings.Contains(strings.ToLower(string(out)), "alive") { return nil }
 		time.Sleep(500*time.Millisecond)
 	}
