@@ -344,12 +344,6 @@ func (m *TunnelManager) WriteTunnelConfig(tunnelUUID, credentialsPath string, ru
 // ============================================================
 
 // findTunnelPID ищет PID cloudflared по siteID (если агент перезапускался).
-func findTunnelPID(siteID string) int {
-	pids := findTunnelPIDs(siteID)
-	if len(pids) == 0 { return 0 }
-	return pids[0]
-}
-
 func findTunnelPIDs(siteID string) []int {
 	if !validTunnelSiteID(siteID) { return nil }
 	cmd := exec.Command("pgrep", "-f", "cloudflared.*"+siteID+"\\.token")
