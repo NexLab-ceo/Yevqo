@@ -48,7 +48,7 @@ func createDatabaseBackup(dataRoot string, req shared.CreateDatabaseBackup) (*sh
 	verify,err:=exec.LookPath("pg_restore");if err!=nil{return nil,fmt.Errorf("pg_restore is not installed; backup verification is unavailable")}
 	verifyCtx,cancelVerify:=context.WithTimeout(context.Background(),60*time.Second)
 	verifyCmd:=exec.CommandContext(verifyCtx,verify,"--list",fullPath)
-	verifyOut,verifyErr:=verifyCmd.CombinedOutput()
+	verifyOut,verifyErr:=runCommandCombinedOutputWithFallback(verifyCtx,verifyCmd)
 	cancelVerify()
 	if verifyErr!=nil{return nil,fmt.Errorf("database backup verification failed: %s",strings.TrimSpace(string(verifyOut)))}
 	ok=true
