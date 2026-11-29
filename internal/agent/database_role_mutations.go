@@ -57,7 +57,7 @@ func managePostgresRole(req shared.ManageDatabaseRole, action string) error {
 	cmd.Env = append(env, "PGCONNECT_TIMEOUT=5")
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := runCommandWithFallbackContext(ctx, cmd); err != nil {
 		if ctx.Err() != nil {
 			return fmt.Errorf("PostgreSQL role operation timed out")
 		}
