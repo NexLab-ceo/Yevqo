@@ -701,3 +701,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-29 — Завершён дополнительный аудит subprocess-путей: Agent теперь использует EACCES-only fallback не только для CombinedOutput, но и для stdout-only Output и Start/Wait с context cancellation; покрыты DB roles/privileges/stats/connection, MariaDB daemon/query/backup/restore, PostgreSQL init/lifecycle/backup/restore, Tailscale, PID/log diagnostics, scheduled tasks и Android Build Engine. Control Plane fallback покрывает MariaDB bootstrap, dpkg-deb/dpkg metadata и потоковый mysqldump backup с корректным закрытием pipe. Installer bootstrap dependencies дополнен ca-certificates и dpkg. Локально проверены shell fallback regression и отдельный SQL splitter сценарий; Go unit suite, Android cross-build, package build и physical device test ещё не подтверждены.
+
+
+- 2026-11-29 — Документация синхронизирована после subprocess audit: troubleshooting теперь различает Cloudflare HTTP 400 validation и HTTP 502 Agent/upstream failure и описывает Agent/Control Plane EACCES fallback; README перечисляет полные runtime-зависимости пакетов (MariaDB для All, PHP/Git/curl/jq/coreutils/termux-services). Проверены все относительные Markdown-ссылки из docs/README.md: все 16 руководств существуют в main.
