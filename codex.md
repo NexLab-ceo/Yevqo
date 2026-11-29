@@ -689,3 +689,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-29 — Добавлены отдельные руководства для Platform Admin и managed databases: роли Owner/Admin/Auditor, пользователи, настройки провайдеров, Agent package publication, health/audit/backup; PostgreSQL и MariaDB/MySQL lifecycle, loopback-only exposure, роли/права, environment scope, TLS, backup/restore и безопасное поведение при существующих данных. Индекс docs и корневой README обновлены.
+
+
+- 2026-11-29 — Исправлена гонка в TunnelManager: StartTunnel/StopTunnel и чтение состояния теперь защищены RWMutex. Agent может обрабатывать несколько WebSocket-команд параллельно; прежняя обычная map без синхронизации могла вызвать data race или concurrent map read/write при одновременном запуске/остановке Tunnel и обновлении статуса.
