@@ -126,7 +126,8 @@ func (s *Server) handleRegister(w http.ResponseWriter, r *http.Request) {
 
 	SetSessionCookie(w, sess, s.cfg.UseHTTPS)
 	userView := *user
-	userView.IsAdmin = s.isPlatformAdmin(r.Context(), user.ID, user.Username)
+	userView.AdminRole = s.platformAdminRole(r.Context(), user.ID, user.Username)
+	userView.IsAdmin = userView.AdminRole != ""
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"ok":   true,
 		"user": userView,
