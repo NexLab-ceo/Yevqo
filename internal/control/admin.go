@@ -128,8 +128,20 @@ func (s *Server) handleAdminGetUser(w http.ResponseWriter, r *http.Request, user
 
 func (s *Server) handleAdminBlock(w http.ResponseWriter, r *http.Request, userID int64) {
 	admin := UserFromContext(r.Context())
-	if admin.ID == userID {
+	if admin == nil || admin.ID == userID {
 		apiError(w, shared.ErrBadRequest("cannot block yourself"))
+		return
+	}
+	target, err := s.db.GetUserByID(r.Context(), userID)
+	if err != nil { apiError(w, err); return }
+	if target.Username == s.adminUsername {
+		apiError(w, shared.ErrConflict("the primary platform owner cannot be blocked"))
+		return
+	}
+	targetRole := s.platformAdminRole(r.Context(), target.ID, target.Username)
+	actorRole := s.platformAdminRole(r.Context(), admin.ID, admin.Username)
+	if targetRole != "" && actorRole != "owner" {
+		apiError(w, shared.ErrForbidden("only the platform owner can block another platform administrator"))
 		return
 	}
 
@@ -206,6 +218,20 @@ func (s *Server) handleAdminSetPlan(w http.ResponseWriter, r *http.Request, user
 }
 
 func (s *Server) handleAdminUnblock(w http.ResponseWriter, r *http.Request, userID int64) {
+	admin := UserFromContext(r.Context())
+	target, err := s.db.GetUserByID(r.Context(), userID)
+	if err != nil { apiError(w, err); return }
+	if target.Username == s.adminUsername {
+		apiError(w, shared.ErrConflict("the primary platform owner cannot be unblocked through account controls"))
+		return
+	}
+	targetRole := s.platformAdminRole(r.Context(), target.ID, target.Username)
+	actorRole := ""
+	if admin != nil { actorRole = s.platformAdminRole(r.Context(), admin.ID, admin.Username) }
+	if targetRole != "" && actorRole != "owner" {
+		apiError(w, shared.ErrForbidden("only the platform owner can change another platform administrator"))
+		return
+	}
 	if err := s.db.UnblockUser(r.Context(), userID); err != nil {
 		apiError(w, err)
 		return
