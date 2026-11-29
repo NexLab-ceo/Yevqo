@@ -130,6 +130,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("/api/logout", s.handleLogout)
 	s.mux.HandleFunc("/api/me", s.RequireAuth(s.handleMe))
 	s.mux.HandleFunc("/api/subscriptions", s.handlePublicSubscriptions)
+	s.mux.HandleFunc("/api/subscriptions/webhook", s.handleBillingWebhook)
 	s.mux.HandleFunc("/api/agent-token", s.RequireAuth(s.handleAgentToken))
 	s.mux.HandleFunc("/api/device-pairing", s.RequireAuth(s.handleCreateDevicePairing))
 	s.mux.HandleFunc("/api/device-pairing/claim", s.handleClaimDevicePairing)
