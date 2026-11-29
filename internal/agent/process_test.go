@@ -259,7 +259,7 @@ func TestGitRepositoryCommandScopesSafeDirectory(t *testing.T) {
 func TestGitCommandPreservesArgumentsWithoutShellInterpolation(t *testing.T) {
  args := []string{"clone", "https://example.test/a'b; touch /tmp/yevqo-pwned", "path with spaces"}
  cmd := gitCommandContext(context.Background(), args...)
- if len(cmd.Args) != len(args)+4 { t.Fatalf("unexpected Git command arguments: %#v", cmd.Args) }
+ if len(cmd.Args) != len(args)+5 { t.Fatalf("unexpected Git command arguments: %#v", cmd.Args) }
  if cmd.Args[1] != "-c" || cmd.Args[2] != `exec "$@"` || cmd.Args[3] != "yevqo-git" || cmd.Args[4] != "git" {
   t.Fatalf("unexpected shell wrapper: %#v", cmd.Args)
  }
