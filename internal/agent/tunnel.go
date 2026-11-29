@@ -378,25 +378,30 @@ func CheckCloudflared() (bool, string) {
 }
 
 
-// runTermuxPackageCommand executes Termux's pkg script. If Android denies direct
-// execution of its shebang interpreter (EACCES), invoke the script through the
-// Android system shell instead. Arguments remain separate and the context still
-// enforces the installation timeout.
+// runTermuxPackageCommand executes Termux's Bash-based pkg script. If Android
+// denies direct script execution (EACCES), invoke the script explicitly with
+// Bash. The script's Bash syntax and argument boundaries are preserved.
 func runTermuxPackageCommand(ctx context.Context, pkg string, args ...string) ([]byte, error) {
-	return runTermuxPackageCommandUsing(ctx, pkg, args, androidFallbackShell(), func(cmd *exec.Cmd) ([]byte, error) {
+	bash := strings.TrimSpace(os.Getenv("PREFIX"))
+	if bash != "" {
+		bash = filepath.Join(bash, "bin", "bash")
+	} else {
+		bash, _ = exec.LookPath("bash")
+	}
+	return runTermuxPackageCommandUsing(ctx, pkg, args, bash, func(cmd *exec.Cmd) ([]byte, error) {
 		return cmd.CombinedOutput()
 	})
 }
 
-func runTermuxPackageCommandUsing(ctx context.Context, pkg string, args []string, fallbackShell string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
+func runTermuxPackageCommandUsing(ctx context.Context, pkg string, args []string, fallbackBash string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
 	output, err := run(exec.CommandContext(ctx, pkg, args...))
-	if !errors.Is(err, syscall.EACCES) || fallbackShell == "" {
+	if !errors.Is(err, syscall.EACCES) || fallbackBash == "" {
 		return output, err
 	}
 	fallbackArgs := append([]string{pkg}, args...)
-	fallbackOutput, fallbackErr := run(exec.CommandContext(ctx, fallbackShell, fallbackArgs...))
+	fallbackOutput, fallbackErr := run(exec.CommandContext(ctx, fallbackBash, fallbackArgs...))
 	if fallbackErr != nil {
-		return fallbackOutput, fmt.Errorf("direct pkg execution denied: %v; Android shell fallback failed: %w", err, fallbackErr)
+		return fallbackOutput, fmt.Errorf("direct pkg execution denied: %v; Bash fallback failed: %w", err, fallbackErr)
 	}
 	return fallbackOutput, nil
 }
