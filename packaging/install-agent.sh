@@ -24,7 +24,7 @@ command -v pkg >/dev/null 2>&1 || fail "Open this command inside Termux."
 
 printf '==> Installing required Termux packages\n'
 termux_pkg update -y
-termux_pkg install -y curl jq coreutils php git termux-services
+termux_pkg install -y ca-certificates curl jq coreutils dpkg php git termux-services
 if [ ! -w /sdcard ] && command -v termux-setup-storage >/dev/null 2>&1; then
   printf '==> Requesting Android shared-storage permission\\n'
   termux-setup-storage || true
