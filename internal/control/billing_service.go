@@ -21,6 +21,10 @@ import (
 
 type billingServiceClient struct { baseURL, secret string; client *http.Client }
 
+func externalBillingConfigured() bool {
+	return strings.TrimSpace(os.Getenv("YEVQO_BILLING_API_URL")) != "" && len(strings.TrimSpace(os.Getenv("YEVQO_BILLING_API_SECRET"))) >= 32 && len(strings.TrimSpace(os.Getenv("YEVQO_BILLING_WEBHOOK_SECRET"))) >= 32
+}
+
 func newBillingServiceClient() (*billingServiceClient, error) {
 	raw := strings.TrimRight(strings.TrimSpace(os.Getenv("YEVQO_BILLING_API_URL")), "/")
 	secret := strings.TrimSpace(os.Getenv("YEVQO_BILLING_API_SECRET"))
