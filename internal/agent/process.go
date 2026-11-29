@@ -302,6 +302,35 @@ func main() {
 
 
 // androidFallbackShell returns Android's system shell only inside Termux.
+func runCommandCombinedOutputWithFallback(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
+	return runCommandCombinedOutputWithFallbackUsing(ctx, cmd, androidFallbackShell(), func(candidate *exec.Cmd) ([]byte, error) {
+		return candidate.CombinedOutput()
+	})
+}
+
+func runCommandCombinedOutputWithFallbackUsing(ctx context.Context, cmd *exec.Cmd, fallbackShell string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
+	output, err := run(cmd)
+	if !errors.Is(err, syscall.EACCES) || fallbackShell == "" {
+		return output, err
+	}
+	args := []string{"-c", "exec \"$@\"", "yevqo-exec", cmd.Path}
+	if len(cmd.Args) > 1 {
+		args = append(args[:len(args)-1], cmd.Args[1:]...)
+	}
+	fallback := exec.CommandContext(ctx, fallbackShell, args...)
+	fallback.Dir = cmd.Dir
+	fallback.Env = cmd.Env
+	fallback.Stdin = cmd.Stdin
+	fallback.SysProcAttr = cmd.SysProcAttr
+	fallback.ExtraFiles = cmd.ExtraFiles
+	fallback.WaitDelay = cmd.WaitDelay
+	fallbackOutput, fallbackErr := run(fallback)
+	if fallbackErr != nil {
+		return fallbackOutput, fmt.Errorf("direct command execution denied: %v; Android shell fallback failed: %w", err, fallbackErr)
+	}
+	return fallbackOutput, nil
+}
+
 func androidFallbackShell() string {
 	if runtime.GOOS != "android" && os.Getenv("PREFIX") == "" {
 		return ""
