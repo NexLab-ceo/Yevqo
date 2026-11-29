@@ -164,7 +164,7 @@ func (srv *Server) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 
-		user.IsAdmin = user.Username == srv.adminUsername
+		user.IsAdmin = srv.isPlatformAdmin(r.Context(), user.ID, user.Username)
 
 		if user.Status == shared.UserBlocked {
 			_ = srv.db.DeleteSession(r.Context(), sess.ID)
@@ -177,17 +177,6 @@ func (srv *Server) RequireAuth(next http.HandlerFunc) http.HandlerFunc {
 		ctx = context.WithValue(ctx, ctxKeySession, sess)
 		next(w, r.WithContext(ctx))
 	}
-}
-
-func (srv *Server) RequireAdmin(next http.HandlerFunc) http.HandlerFunc {
-	return srv.RequireAuth(func(w http.ResponseWriter, r *http.Request) {
-		user := UserFromContext(r.Context())
-		if user == nil || user.Username != srv.adminUsername {
-			http.Error(w, "Forbidden", http.StatusForbidden)
-			return
-		}
-		next(w, r)
-	})
 }
 
 func (srv *Server) redirectToLogin(w http.ResponseWriter, r *http.Request) {
