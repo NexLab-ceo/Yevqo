@@ -37,7 +37,7 @@ func createDatabaseBackup(dataRoot string, req shared.CreateDatabaseBackup) (*sh
 	cmd:=exec.CommandContext(ctx,pgDump,"-Fc","--no-owner","--no-acl","-h",filepath.Join(prefix,"tmp"),"-p",fmt.Sprint(req.Port),"-d",req.Database)
 	cmd.Stdout=file
 	var stderr strings.Builder;cmd.Stderr=&stderr
-	if err:=cmd.Run();err!=nil {
+	if err:=runCommandWithFallbackContext(ctx, cmd);err!=nil {
 		if ctx.Err()!=nil{return nil,fmt.Errorf("database backup timed out")}
 		msg:=strings.TrimSpace(stderr.String());if len(msg)>500{msg=msg[len(msg)-500:]}
 		if msg==""{return nil,fmt.Errorf("pg_dump failed")}
