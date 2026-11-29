@@ -282,7 +282,7 @@
     {:else if activeTab === 'subscriptions'}
         <div class="platform-settings">
             <div class="section-header">
-                <div><h2 class="section-title">Тарифы Yevqo</h2><p class="setting-help">Изменения применяются к новым подключениям Agent и проверкам доступа к REST API. Текущие аккаунты не переключаются автоматически.</p></div>
+                <div><h2 class="section-title">Тарифы Yevqo</h2><p class="setting-help">Изменения применяются к новым подключениям Agent и проверкам доступа к REST API. Текущие аккаунты не переключаются автоматически. Каталог тарифов — единый источник настроек для админки, профиля и серверных проверок.</p></div>
                 <Button size="sm" variant="default" on:click={loadSubscriptionPlans} disabled={subscriptionsLoading}>Обновить</Button>
             </div>
             <Card>
@@ -298,6 +298,7 @@
                             <div class="subscription-plan-head"><h3>{plan.name}</h3><span class="section-count">{plan.code.toUpperCase()}</span></div>
                             <label for="price-{plan.code}">Цена в месяц (€)</label>
                             <input id="price-{plan.code}" type="number" min="0" max="999999.99" step="0.01" bind:value={plan.price_input} disabled={plan.code === 'free'} />
+                            {#if plan.code === 'pro' && Number(plan.price_input) === 0}<p class="setting-help">Pro временно бесплатен. Установи цену выше нуля и подключи внешний billing server, когда будешь готов включить оплату.</p>{/if}
                             {#if plan.code === 'free'}<p class="setting-help">Free остаётся бесплатным.</p>{/if}
                             <label for="agents-{plan.code}">Подключённые Android Agent</label>
                             <input id="agents-{plan.code}" type="number" min="-1" max="10000" step="1" bind:value={plan.max_agents} />
