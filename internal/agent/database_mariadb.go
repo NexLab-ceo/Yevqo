@@ -212,7 +212,7 @@ func testMariaDBConnection(req shared.TestDatabaseConnection) error {
 	args = append(args, req.Database, "-Nse", "SELECT 1")
 	cmd := exec.CommandContext(ctx, cli, args...)
 	cmd.Env = append(os.Environ(), "MYSQL_PWD="+req.Password)
-	out, err := cmd.Output(); if err != nil { if ctx.Err() != nil { return fmt.Errorf("MariaDB connection test timed out") }; return fmt.Errorf("MariaDB connection test failed") }
+	out, err := runCommandOutputWithFallback(ctx, cmd); if err != nil { if ctx.Err() != nil { return fmt.Errorf("MariaDB connection test timed out") }; return fmt.Errorf("MariaDB connection test failed") }
 	if strings.TrimSpace(string(out)) != "1" { return fmt.Errorf("MariaDB returned an unexpected connection test result") }
 	return nil
 }
@@ -238,7 +238,7 @@ func listMariaDBRoles(req shared.ListDatabaseRoles) ([]shared.DatabaseRole, erro
 	cli, err := mariaCLI(); if err != nil { return nil, err }
 	query := "SELECT JSON_ARRAYAGG(JSON_OBJECT('name',User,'can_login',true,'is_superuser',false,'is_replication',false,'bypass_rls',false,'inherit',true,'connection_limit',0)) FROM mysql.user WHERE User NOT IN ('root','mariadb.sys','mysql');"
 	cmd := exec.CommandContext(ctx, cli, append(mariaAdminArgs(dataDir), "-Nse", query)...)
-	out, err := cmd.Output(); if err != nil { return nil, fmt.Errorf("could not read MariaDB users") }
+	out, err := runCommandOutputWithFallback(ctx, cmd); if err != nil { return nil, fmt.Errorf("could not read MariaDB users") }
 	var roles []shared.DatabaseRole
 	raw := strings.TrimSpace(string(out)); if raw == "" || raw == "NULL" { return []shared.DatabaseRole{}, nil }
 	if err := json.Unmarshal([]byte(raw), &roles); err != nil { return nil, fmt.Errorf("invalid MariaDB user inventory") }
