@@ -347,7 +347,7 @@ func (m *TunnelManager) WriteTunnelConfig(tunnelUUID, credentialsPath string, ru
 func findTunnelPIDs(siteID string) []int {
 	if !validTunnelSiteID(siteID) { return nil }
 	cmd := exec.Command("pgrep", "-f", "cloudflared.*"+siteID+"\\.token")
-	out, err := cmd.Output()
+	out, err := runCommandOutputWithFallback(context.Background(), cmd)
 	if err != nil { return nil }
 	lines := strings.Split(strings.TrimSpace(string(out)), "\n")
 	pids := make([]int, 0, len(lines))
