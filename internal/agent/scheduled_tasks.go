@@ -45,7 +45,8 @@ func (m *ProcessManager) RunScheduledTask(req shared.RunScheduledTask)(*shared.S
 	output:=&cappedTaskOutput{limit:256*1024}
 	cmd.Stdout=output;cmd.Stderr=output
 	started:=time.Now()
-	err=cmd.Run()
+	startedCmd,startErr:=startCommandWithFallbackContext(ctx,cmd)
+	if startErr!=nil { err=startErr } else { cmd=startedCmd; err=cmd.Wait() }
 	if ctx.Err()!=nil&&cmd.Process!=nil{_ = killProcessGroup(cmd.Process.Pid,cmd.Process.Pid)}
 	result:=&shared.ScheduledTaskResult{ExitCode:0,Output:output.String(),DurationMS:time.Since(started).Milliseconds()}
 	if err!=nil{
