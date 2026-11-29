@@ -27,7 +27,7 @@ Yevqo is designed for an unrooted Termux environment. Docker/Podman are not requ
 
 ## 3. Install and configure
 
-Obtain the desired `.deb` from a verified Yevqo build artifact or release. The one-command pairing installer at `packaging/install-agent.sh` resolves the current standalone Agent from `/updates/agent/latest.json` and verifies the published SHA-256, Debian package name, architecture and version before installation; it no longer pins a historical package version. For manual installation, use the exact `.deb` artifact and its matching checksum. Install it from the Termux shell using the package manager supported by the package instructions, then run the installed setup command.
+Obtain the desired `.deb` from a verified Yevqo build artifact or release. The public one-command pairing installer at `https://yevqo.cc.cd/install.sh` (maintained in the separate website repository) resolves the current standalone Agent from `https://app.yevqo.cc.cd/updates/agent/latest.json` and verifies the published SHA-256, Debian package name, architecture and version before installation; it no longer pins a historical package version. For manual installation, use the exact `.deb` artifact and its matching checksum. Install it from the Termux shell using the package manager supported by the package instructions, then run the installed setup command.
 
 For Yevqo All:
 - Run `yevqo-setup`.
