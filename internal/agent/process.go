@@ -1,5 +1,5 @@
 // Package agent — часть Yevqo, которая работает на телефонах пользователей.
-// Этот файл: запуск/остановка процессов (php -S, Go, статика).
+// Этот файл: запуск/остановка процессов (PHP, Go, Node.js и встроенная Go-раздача статики).
 package agent
 
 import (
@@ -588,8 +588,14 @@ func (m *ProcessManager) startSiteWithCommandLocked(siteID, path string, port in
 		if err != nil { logFile.Close(); return 0, err }
 		cmd.Dir = absPath
 	case "static":
-		// Статика — через php -S (он умеет отдавать статические файлы).
-		cmd = exec.Command("php", "-S", fmt.Sprintf("127.0.0.1:%d", port), "-t", ".")
+		// Статические сайты обслуживаются отдельным процессом этого же Go Agent.
+		// Порт уже проверен по yevqo.yml run.port выше и не зашит в сервер.
+		executable, executableErr := os.Executable()
+		if executableErr != nil {
+			logFile.Close()
+			return 0, fmt.Errorf("resolve Agent executable for static server: %w", executableErr)
+		}
+		cmd = exec.Command(executable, "__serve-static", "--root", absPath, "--port", strconv.Itoa(port))
 		cmd.Dir = absPath
 	default:
 		logFile.Close()
