@@ -382,10 +382,14 @@ func CheckCloudflared() (bool, string) {
 // denies direct script execution (EACCES), invoke the script explicitly with
 // Bash. The script's Bash syntax and argument boundaries are preserved.
 func runTermuxPackageCommand(ctx context.Context, pkg string, args ...string) ([]byte, error) {
-	bash := strings.TrimSpace(os.Getenv("PREFIX"))
-	if bash != "" {
-		bash = filepath.Join(bash, "bin", "bash")
-	} else {
+	bash := ""
+	if prefix := strings.TrimSpace(os.Getenv("PREFIX")); prefix != "" {
+		candidate := filepath.Join(prefix, "bin", "bash")
+		if info, err := os.Stat(candidate); err == nil && info.Mode().IsRegular() {
+			bash = candidate
+		}
+	}
+	if bash == "" {
 		bash, _ = exec.LookPath("bash")
 	}
 	return runTermuxPackageCommandUsing(ctx, pkg, args, bash, func(cmd *exec.Cmd) ([]byte, error) {
