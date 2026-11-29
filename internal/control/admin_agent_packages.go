@@ -133,12 +133,6 @@ func (s *Server) handleAdminAgentPackageUpload(w http.ResponseWriter, r *http.Re
 		if err == nil { err = os.Rename(metaName, filepath.Join(dir, "latest.json")) }
 		_ = os.Remove(metaName)
 		if err != nil { _ = os.Remove(finalPath); apiError(w, shared.ErrInternal("could not publish Agent package metadata")); return }
-		if err := os.WriteFile(filepath.Join(dir, "SHA256SUMS"), []byte(checksum+"  "+filename+"\n"), 0600); err != nil {
-			_ = os.Remove(finalPath)
-			_ = os.Remove(filepath.Join(dir, "latest.json"))
-			apiError(w, shared.ErrInternal("could not publish Agent SHA256SUMS"))
-			return
-		}
 		s.logAdminAction(r, "agent_package_published", 0)
 		writeJSON(w, http.StatusCreated, map[string]interface{}{"ok": true, "package": published})
 	default:
@@ -181,8 +175,8 @@ func (s *Server) handleAgentPackageUpdates(w http.ResponseWriter, r *http.Reques
 	if err != nil { apiError(w, shared.ErrInternal("could not read Agent package metadata")); return }
 	name := strings.TrimPrefix(r.URL.Path, "/updates/agent/")
 	if name == "SHA256SUMS" {
-		data, err := os.ReadFile(filepath.Join(dir, "SHA256SUMS"))
-		if err != nil { http.NotFound(w, r); return }
+		if manifest == nil { http.NotFound(w, r); return }
+		data := []byte(manifest.SHA256 + "  " + manifest.Filename + "\n")
 		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("Content-Disposition", "attachment; filename=SHA256SUMS")
