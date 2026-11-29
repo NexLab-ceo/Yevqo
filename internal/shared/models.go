@@ -205,6 +205,10 @@ func ErrInternal(msg string) *APIError {
 	return &APIError{Code: 500, Message: msg}
 }
 
+func ErrBadGateway(msg string) *APIError {
+	return &APIError{Code: 502, Message: msg}
+}
+
 // ============================================================
 // УТИЛИТЫ
 // ============================================================
