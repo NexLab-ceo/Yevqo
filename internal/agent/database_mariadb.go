@@ -151,7 +151,9 @@ func startMariaDB(dataDir string, port uint32, maxConnections uint32, sslMode st
 	if sslMode == "" || sslMode == "require" || sslMode == "prefer" { cert,key,sslErr := ensureMariaDBSSL(dataDir); if sslErr != nil { return sslErr }; args = append(args, "--ssl-ca="+cert, "--ssl-cert="+cert, "--ssl-key="+key) } else if sslMode != "disable" { return fmt.Errorf("unsupported MariaDB SSL mode") }
 	if _, err := os.Stat(mariaSocket(dataDir)); err == nil { if waitMariaDB(dataDir, 3*time.Second) == nil { return nil } }
 	cmd := exec.Command(safe, args...); cmd.Stdout = io.Discard; cmd.Stderr = io.Discard
-	if err := cmd.Start(); err != nil { return fmt.Errorf("could not start MariaDB: %w", err) }
+	started, err := startCommandWithFallback(cmd, androidFallbackShell())
+	if err != nil { return fmt.Errorf("could not start MariaDB: %w", err) }
+	if started.Process != nil { _ = started.Process.Release() }
 	return waitMariaDB(dataDir, 45*time.Second)
 }
 func waitMariaDB(dataDir string, timeout time.Duration) error {
