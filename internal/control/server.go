@@ -132,6 +132,7 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("/api/subscriptions", s.handlePublicSubscriptions)
 	s.mux.HandleFunc("/api/subscriptions/webhook", s.handleBillingWebhook)
 	s.mux.HandleFunc("/api/subscriptions/current", s.RequireAuth(s.handleCurrentSubscription))
+	s.mux.HandleFunc("/api/subscriptions/activate-free", s.RequireAuth(s.handleActivateFreeSubscription))
 	s.mux.HandleFunc("/api/subscriptions/checkout", s.RequireAuth(s.handleSubscriptionCheckout))
 	s.mux.HandleFunc("/api/subscriptions/portal", s.RequireAuth(s.handleSubscriptionPortal))
 	s.mux.HandleFunc("/api/agent-token", s.RequireAuth(s.handleAgentToken))
