@@ -143,6 +143,28 @@ func TestStartCommandFallsBackOnPermissionDenied(t *testing.T) {
 	}
 }
 
+
+func TestRunTermuxPackageCommandFallsBackThroughAndroidShell(t *testing.T) {
+	root := t.TempDir()
+	pkg := filepath.Join(root, "pkg")
+	if err := os.WriteFile(pkg, []byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	shell, err := exec.LookPath("sh")
+	if err != nil { t.Fatal(err) }
+	attempts := 0
+	output, err := runTermuxPackageCommandUsing(context.Background(), pkg, []string{"install", "cloudflared", "-y"}, shell, func(cmd *exec.Cmd) ([]byte, error) {
+		attempts++
+		if attempts == 1 { return nil, syscall.EACCES }
+		return cmd.CombinedOutput()
+	})
+	if err != nil { t.Fatalf("expected package script fallback to succeed: %v", err) }
+	if attempts != 2 { t.Fatalf("expected direct attempt and one fallback, got %d attempts", attempts) }
+	for _, want := range []string{"<install>", "<cloudflared>", "<-y>"} {
+		if !strings.Contains(string(output), want) { t.Fatalf("fallback lost argument %q: %q", want, output) }
+	}
+}
+
 func TestNodeStartCommandUsesPackageManagerWithoutShell(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte("{\"scripts\":{\"start\":\"node server.js\"}}"), 0o600); err != nil { t.Fatal(err) }
