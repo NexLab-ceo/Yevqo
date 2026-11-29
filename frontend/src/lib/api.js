@@ -237,6 +237,12 @@ export async function adminStats() {
     return request('GET', '/admin/api/stats');
 }
 
+export async function adminHealth() { return request('GET', '/admin/api/health'); }
+export async function adminAudit(limit = 200) { return request('GET', `/admin/api/audit?limit=${limit}`); }
+export async function adminListPlatformAdmins() { return request('GET', '/admin/api/platform-admins'); }
+export async function adminAddPlatformAdmin(userId, role) { return request('POST', '/admin/api/platform-admins', { user_id: Number(userId), role }); }
+export async function adminRemovePlatformAdmin(userId) { return request('DELETE', `/admin/api/platform-admins/${userId}`); }
+
 
 // === Workspace ===
 export async function listWorkspaces() { return request('GET', '/api/workspaces'); }
