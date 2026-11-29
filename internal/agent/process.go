@@ -381,7 +381,19 @@ func startCommandWithFallback(cmd *exec.Cmd, fallbackShell string) (*exec.Cmd, e
 	})
 }
 
+func startCommandWithFallbackContext(ctx context.Context, cmd *exec.Cmd) (*exec.Cmd, error) {
+	return startCommandWithFallbackFactory(cmd, androidFallbackShell(), func(name string, args ...string) *exec.Cmd {
+		return exec.CommandContext(ctx, name, args...)
+	}, func(candidate *exec.Cmd) error {
+		return candidate.Start()
+	})
+}
+
 func startCommandWithFallbackUsing(cmd *exec.Cmd, fallbackShell string, start func(*exec.Cmd) error) (*exec.Cmd, error) {
+	return startCommandWithFallbackFactory(cmd, fallbackShell, exec.Command, start)
+}
+
+func startCommandWithFallbackFactory(cmd *exec.Cmd, fallbackShell string, command func(string, ...string) *exec.Cmd, start func(*exec.Cmd) error) (*exec.Cmd, error) {
 	if err := start(cmd); err == nil {
 		return cmd, nil
 	} else if !errors.Is(err, syscall.EACCES) || fallbackShell == "" {
@@ -394,7 +406,7 @@ func startCommandWithFallbackUsing(cmd *exec.Cmd, fallbackShell string, start fu
 		if len(cmd.Args) > 1 {
 			args = append(args, cmd.Args[1:]...)
 		}
-		fallback := exec.Command(fallbackShell, args...)
+		fallback := command(fallbackShell, args...)
 		fallback.Dir = cmd.Dir
 		fallback.Env = cmd.Env
 		fallback.Stdin = cmd.Stdin
@@ -402,7 +414,8 @@ func startCommandWithFallbackUsing(cmd *exec.Cmd, fallbackShell string, start fu
 		fallback.Stderr = cmd.Stderr
 		fallback.SysProcAttr = cmd.SysProcAttr
 		fallback.ExtraFiles = cmd.ExtraFiles
-		if fallbackErr := fallback.Start(); fallbackErr != nil {
+		fallback.WaitDelay = cmd.WaitDelay
+		if fallbackErr := start(fallback); fallbackErr != nil {
 			return nil, fmt.Errorf("direct execution denied: %v; Android shell fallback failed: %w", err, fallbackErr)
 		}
 		return fallback, nil
