@@ -108,7 +108,7 @@ func (s *Server) handleAdminGetUser(w http.ResponseWriter, r *http.Request, user
 		return
 	}
 
-	user.IsAdmin = user.Username == s.adminUsername
+	user.IsAdmin = s.isPlatformAdmin(r.Context(), user.ID, user.Username)
 	if limit, limitErr := s.effectiveDeviceLimit(r.Context(), user); limitErr != nil {
 		apiError(w, shared.ErrInternal("could not load user's subscription device limit"))
 		return
