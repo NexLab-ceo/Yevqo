@@ -18,6 +18,7 @@ This directory contains the operational, architectural, API, security and develo
 
 - [Platform administration](admin-guide.md)
 - [Managed databases](database-guide.md)
+- [Build Engine, yevqo.yml and deployment](build-engine.md)
 - [Project workspaces and environments](project-workspaces.md)
 - [GitHub App and automatic deployments](github-app.md)
 - [Cloudflare Tunnel and public routing](cloudflare-tunnel.md)
