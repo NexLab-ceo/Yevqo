@@ -166,7 +166,10 @@ func debField(path, field string) (string, error) {
 }
 
 func debianVersionGreater(candidate, current string) bool {
-	return exec.Command("dpkg", "--compare-versions", candidate, "gt", current).Run() == nil
+	_, err := runControlCommandWithFallback(context.Background(), exec.Command("dpkg", "--compare-versions", candidate, "gt", current), func(cmd *exec.Cmd) ([]byte, error) {
+		return nil, cmd.Run()
+	})
+	return err == nil
 }
 
 func (s *Server) handleAgentPackageUpdates(w http.ResponseWriter, r *http.Request) {
