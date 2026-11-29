@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { goto } from '$app/navigation';
     import { me } from '$lib/api.js';
-    import { adminListUsers, adminStats, adminGetPlatformSettings, adminSavePlatformSettings, adminGetAgentPackage, adminUploadAgentPackage, adminGetSubscriptionPlans, adminSaveSubscriptionPlans } from '$lib/api.js';
+    import { adminListUsers, adminStats, adminGetPlatformSettings, adminSavePlatformSettings, adminGetAgentPackage, adminUploadAgentPackage, adminGetSubscriptionPlans, adminSaveSubscriptionPlans, createControlPlaneBackup } from '$lib/api.js';
     import { notify } from '$lib/stores.js';
     import Button from '$lib/components/Button.svelte';
     import Card from '$lib/components/Card.svelte';
@@ -19,6 +19,16 @@
     let stats = null;
     let page = 1;
     let total = 0;
+    let userSearch = '';
+    let userStatusFilter = 'all';
+    let backupBusy = false;
+    let backupResult = null;
+    $: filteredUsers = users.filter(user => {
+        const q = userSearch.trim().toLowerCase();
+        const matchesQuery = !q || [user.username, user.email, String(user.id)].some(value => String(value || '').toLowerCase().includes(q));
+        const matchesStatus = userStatusFilter === 'all' || user.status === userStatusFilter;
+        return matchesQuery && matchesStatus;
+    });
     let activeTab = 'overview';
     let agentPackage = null;
     let agentPackageLoading = false;
@@ -90,6 +100,17 @@
         if (picker) picker.value = '';
         if (checksumPicker) checksumPicker.value = '';
         notify('Yevqo Agent опубликован. Устройства смогут получить обновление с этого сервера.', 'success');
+    }
+
+    async function createAdminBackup() {
+        if (backupBusy) return;
+        backupBusy = true;
+        backupResult = null;
+        const res = await createControlPlaneBackup();
+        backupBusy = false;
+        if (!res.ok) { reportAdminError('Не удалось создать резервную копию Control Plane', res); return; }
+        backupResult = res.data?.backup || res.data;
+        notify('Резервная копия Control Plane создана', 'success');
     }
 
     async function loadSubscriptionPlans() {
@@ -213,6 +234,7 @@
         <button class:active={activeTab === 'settings'} on:click={() => activeTab = 'settings'}>Настройки платформы</button>
         <button class:active={activeTab === 'packages'} on:click={() => activeTab = 'packages'}>Agent-пакеты</button>
         <button class:active={activeTab === 'subscriptions'} on:click={() => activeTab = 'subscriptions'}>Подписки</button>
+        <button class:active={activeTab === 'operations'} on:click={() => activeTab = 'operations'}>Система</button>
     </div>
     {#if activeTab === 'packages'}
         <div class="platform-settings">
@@ -299,6 +321,28 @@
                 </Card>
             {/if}
         </div>
+    {:else if activeTab === 'operations'}
+        <div class="platform-settings admin-operations">
+            <div class="section-header"><div><h2 class="section-title">Операции Control Plane</h2><p class="setting-help">Инструменты обслуживания сервера. Действия выполняются на текущем Control Plane.</p></div></div>
+            <Card>
+                <h3>Резервная копия Control Plane</h3>
+                <p class="setting-help">Создаёт резервную копию базы данных и служебных данных Control Plane. Перед обновлениями и изменением конфигурации рекомендуется иметь актуальную копию.</p>
+                <div class="setting-actions"><Button on:click={createAdminBackup} disabled={backupBusy}>{backupBusy ? 'Создание резервной копии…' : 'Создать резервную копию'}</Button></div>
+                {#if backupResult}
+                    <div class="backup-result"><strong>Резервная копия создана</strong>{#if backupResult.filename}<code>{backupResult.filename}</code>{/if}{#if backupResult.size}<span>{(backupResult.size / 1024 / 1024).toFixed(2)} MiB</span>{/if}</div>
+                {/if}
+            </Card>
+            <Card>
+                <h3>Журналы и диагностика</h3>
+                <p class="setting-help">Открывай системные журналы при проблемах запуска, интеграций, базы данных или Agent.</p>
+                <div class="setting-actions"><a class="admin-action-link" href="/logs/system">Системные журналы ↗</a><a class="admin-action-link" href="/logs">Журналы платформы ↗</a></div>
+            </Card>
+            <Card>
+                <h3>Экспорт данных</h3>
+                <p class="setting-help">Выгрузка списка аккаунтов в CSV для анализа и локального хранения. Экспорт доступен только администратору.</p>
+                <div class="setting-actions"><a class="admin-action-link" href="/admin/api/users/export.csv">Скачать пользователей CSV</a></div>
+            </Card>
+        </div>
     {:else if activeTab === 'subscriptions'}
         <div class="platform-settings">
             <div class="section-header">
@@ -333,7 +377,7 @@
                 <p class="setting-help">Выбери пользователя, чтобы открыть его карточку и назначить Free, Pro или Advanced. Основной администратор сохраняет полный доступ; заблокированные аккаунты остаются заблокированными.</p>
                 {#if users.length}
                     <div class="users-list subscription-users">
-                        {#each users as user (user.id)}
+                        {#each filteredUsers as user (user.id)}
                             <button class="user-row subscription-user-row" type="button" on:click={() => openUser(user)}>
                                 <span class="user-info"><span class="user-name">{user.username}<span class="user-status {statusClass(user.status)}">{statusLabel(user.status)}</span></span><span class="user-meta">{user.email || ('ID ' + user.id)}</span></span>
                                 <span class="subscription-open">Управлять тарифом →</span>
@@ -390,12 +434,19 @@
     <!-- Пользователи -->
     <div class="section-header">
         <h2 class="section-title">Пользователи</h2>
-        <span class="section-count">всего: {total}</span>
+        <span class="section-count">показано: {filteredUsers.length} · всего: {total}</span>
+    </div>
+    <div class="user-toolbar">
+        <input aria-label="Поиск пользователей" bind:value={userSearch} placeholder="Поиск по имени, email или ID…" />
+        <select aria-label="Фильтр по статусу" bind:value={userStatusFilter}>
+            <option value="all">Все аккаунты</option><option value="free">Free</option><option value="pro">Pro</option><option value="advanced">Advanced</option><option value="commercial">Коммерческие</option><option value="blocked">Заблокированные</option>
+        </select>
+        <Button size="sm" variant="default" on:click={() => { userSearch = ''; userStatusFilter = 'all'; }}>Сбросить</Button>
     </div>
 
-    {#if users.length === 0}
+    {#if filteredUsers.length === 0}
         <div class="empty">
-            <p>Пользователей пока нет</p>
+            <p>{users.length ? 'По заданным условиям пользователи не найдены' : 'Пользователей пока нет'}</p>
         </div>
     {:else}
         <div class="users-list">
@@ -454,9 +505,18 @@
     .admin-error dt { color:var(--text-muted); min-width:105px; }
     .admin-error dd { margin:0; overflow-wrap:anywhere; }
     .admin-error small { color:var(--text-muted); }
+    .user-toolbar { display:flex; gap:10px; flex-wrap:wrap; margin:0 0 14px; }
+    .user-toolbar input, .user-toolbar select { min-width:190px; flex:1; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg-surface); color:var(--text-main); }
+    .admin-action-link { display:inline-flex; align-items:center; padding:9px 12px; border:1px solid var(--border); border-radius:8px; color:var(--text-main); text-decoration:none; }
+    .admin-action-link:hover { border-color:var(--accent); }
+    .backup-result { display:flex; flex-wrap:wrap; gap:12px; margin-top:14px; color:var(--text-muted); font-size:12px; }
+    .backup-result strong { color:var(--success); }
+    .backup-result code { overflow-wrap:anywhere; }
     .admin-tabs { display:flex; gap:8px; margin: 18px 0 24px; border-bottom:1px solid var(--border); }
     .admin-tabs button { background:transparent; color:var(--text-muted); border:0; border-bottom:2px solid transparent; padding:10px 12px; cursor:pointer; }
     .admin-tabs button.active { color:var(--text-main); border-color:var(--accent, #8AB4FF); }
+    .admin-operations { max-width:860px; }
+    .admin-operations .setting-actions { display:flex; gap:8px; flex-wrap:wrap; }
     .platform-settings { display:flex; flex-direction:column; gap:12px; max-width:860px; }
     .platform-settings h3 { margin:0 0 8px; font-size:14px; }
     .platform-settings label { display:block; margin:12px 0 6px; color:var(--text-muted); font-size:12px; }
