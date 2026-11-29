@@ -398,7 +398,7 @@ func runTermuxPackageCommandUsing(ctx context.Context, pkg string, args []string
 // Android/Termux runs without root; the binary is installed in DataRoot/bin.
 func (m *TunnelManager) InstallCloudflared() (string, error) {
  // Termux maintains a native Android package; do not download a glibc Linux binary onto Android.
- if strings.Contains(os.Getenv("PREFIX"), "com.termux") {
+ if runtime.GOOS == "android" || strings.Contains(os.Getenv("PREFIX"), "com.termux") {
   pkg, err := exec.LookPath("pkg")
   if err != nil { return "", errors.New("Termux pkg command not found") }
   ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute); defer cancel()
