@@ -739,3 +739,5 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-29 — Root README and operations guide now direct end users to the independent public website docs and `https://yevqo.cc.cd/install.sh`. The standalone Agent path documents the one-command pairing flow first; manual `yevqo-setup` is retained as a fallback. The website repository contains a feature reference plus dedicated guides for workspace/projects, applications, devices, build/deploy, domains, databases/backups, integrations, operations/admin and API/CLI. Website deployment and public URL smoke tests are still required.
+
+- 2026-11-29 — Добавлена защита от возврата приватно-зависимого pairing URL: build workflow проверяет, что команда Devices → Connect указывает на `https://yevqo.cc.cd/install.sh` и не использует raw URL исходного репозитория. В публичном сайте CI проверяет Bash-синтаксис `install.sh`, наличие обязательных шагов проверки пакета/claim и отсутствие загрузки исходников из Yevqo source repo.
