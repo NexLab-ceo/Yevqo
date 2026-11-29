@@ -33,7 +33,7 @@ func GetTailscaleIP() (string, error) {
 	cmd := exec.CommandContext(ctx, tailscaleCmd, "ip", "-4")
 	cmd.Env = append(cmd.Environ(), "TERM=dumb") // без ANSI-цветов
 
-	out, err := cmd.Output()
+	out, err := runCommandOutputWithFallback(ctx, cmd)
 	if err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
 			return "", errors.New("tailscale not found (install it first: pkg install tailscale)")
