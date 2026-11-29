@@ -768,3 +768,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Rebuilt `build.yml` as one clean workflow with `workflow_dispatch` as its sole trigger. It builds/verifies both Android ARM64 DEB packages and checksums, runs shell/migration fallback tests, uploads artifacts, and retains tag-ref release publishing only when the workflow is manually dispatched against a version tag.
 - Kept ordinary source checks in `ci.yml`; it does not build DEB packages. No wrapper workflow was added. No manual package build was launched to avoid consuming Actions minutes.
 - Commit: `ce6f7a3c2ff1944f977dde99e5562aefa25e5efd`. GitHub Actions UI confirmation of the Run workflow button, workflow YAML validation, CI result and physical Termux/package smoke test remain pending.
+
+
+## 2026-11-29 — Built-in Go static runtime
+
+- Replaced the `static` runtime's PHP development server with a separate child process of the Go Agent. The child runs the Agent binary in its internal `__serve-static` mode and serves the selected document root through Go's `net/http` file server.
+- Static hosting no longer requires PHP or Python. PHP remains the runtime for PHP applications; Go, Node.js, and custom start commands retain their existing paths.
+- The listener binds to `127.0.0.1`. The process receives the deployment port as an argument; `yevqo.yml` `run.port` remains validated against the deployment port, so no static-server port is hardcoded.
+- Added handler tests for index-file serving and invalid document roots. Source was updated on `main`; Go tests, Android/Termux runtime verification, and package builds have not been run. Do not trigger the manual DEB build unless explicitly requested.
