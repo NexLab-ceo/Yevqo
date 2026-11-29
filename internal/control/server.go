@@ -36,6 +36,7 @@ type Server struct {
 	schedulerStop chan struct{}
 	schedulerDone chan struct{}
 	mux           *http.ServeMux
+	startedAt     time.Time
 }
 
 // NewServer создаёт сервер, подключается к БД, применяет миграции, инициализирует хаб.
@@ -82,6 +83,11 @@ func NewServer(cfg Config) (*Server, error) {
 		return nil, fmt.Errorf("required migrations directory is missing: %s: %w", migrationsDir, err)
 	}
 
+	// Seed the configured primary administrator after the additive role migration.
+	adminSeedCtx, adminSeedCancel := context.WithTimeout(context.Background(), 3*time.Second)
+	if err := db.ExecPrimaryAdminSeed(adminSeedCtx, cfg.AdminUsername); err != nil { db.Close(); adminSeedCancel(); return nil, fmt.Errorf("seed primary platform administrator: %w", err) }
+	adminSeedCancel()
+
 	// Чистим просроченные сессии при старте (не критично, если упадёт).
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	_ = db.CleanupExpiredSessions(ctx)
@@ -95,6 +101,7 @@ func NewServer(cfg Config) (*Server, error) {
 		adminUsername: cfg.AdminUsername,
 		credentialKey: credentialKey,
 		mux:           http.NewServeMux(),
+		startedAt:     time.Now(),
 	}
 
 	srv.schedulerStop = make(chan struct{})
@@ -195,6 +202,10 @@ func (s *Server) registerRoutes() {
 	s.mux.HandleFunc("/admin/api/users", s.RequireAdmin(s.handleAdminUsers))
 	s.mux.HandleFunc("/admin/api/users/", s.RequireAdmin(s.handleAdminUserByID))
 	s.mux.HandleFunc("/admin/api/stats", s.RequireAdmin(s.handleAdminStats))
+	s.mux.HandleFunc("/admin/api/health", s.RequireAdmin(s.handleAdminHealth))
+	s.mux.HandleFunc("/admin/api/audit", s.RequireAdmin(s.handleAdminAudit))
+	s.mux.HandleFunc("/admin/api/platform-admins", s.RequireAdmin(s.handlePlatformAdmins))
+	s.mux.HandleFunc("/admin/api/platform-admins/", s.RequireAdmin(s.handlePlatformAdminByID))
 	s.mux.HandleFunc("/admin/api/settings/platform", s.RequireAdmin(s.handleAdminPlatformSettings))
 	s.mux.HandleFunc("/admin/api/subscriptions", s.RequireAdmin(s.handleAdminSubscriptions))
 	s.mux.HandleFunc("/admin/api/packages/agent", s.RequireAdmin(s.handleAdminAgentPackageUpload))
