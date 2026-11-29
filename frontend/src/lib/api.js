@@ -422,8 +422,9 @@ export async function adminSavePlatformSettings(input) { return request('PUT', '
 
 // === Admin Agent packages ===
 export async function adminGetAgentPackage() { return request('GET', '/admin/api/packages/agent'); }
-export async function adminUploadAgentPackage(file) {
+export async function adminUploadAgentPackage(file, checksumsFile) {
     const form = new FormData();
     form.append('package', file);
+    form.append('checksums', checksumsFile);
     return request('POST', '/admin/api/packages/agent', form);
 }
