@@ -393,6 +393,14 @@ func startCommandWithFallbackUsing(cmd *exec.Cmd, fallbackShell string, start fu
 	return startCommandWithFallbackFactory(cmd, fallbackShell, exec.Command, start)
 }
 
+func runCommandWithFallbackContext(ctx context.Context, cmd *exec.Cmd) error {
+	started, err := startCommandWithFallbackContext(ctx, cmd)
+	if err != nil {
+		return err
+	}
+	return started.Wait()
+}
+
 func startCommandWithFallbackFactory(cmd *exec.Cmd, fallbackShell string, command func(string, ...string) *exec.Cmd, start func(*exec.Cmd) error) (*exec.Cmd, error) {
 	if err := start(cmd); err == nil {
 		return cmd, nil
