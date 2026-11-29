@@ -76,6 +76,9 @@ jobs:
           bash -n scripts/install-agent.sh
           bash -n scripts/update-agent.sh
           bash -n scripts/auto-update-service.sh
+          bash -n scripts/termux-pkg.sh
+          bash -n scripts/test-termux-pkg-fallback.sh
+          bash scripts/test-termux-pkg-fallback.sh
           bash -n scripts/termux-boot.sh
           sh -n packaging/postinst-all
           sh -n packaging/postinst-agent
