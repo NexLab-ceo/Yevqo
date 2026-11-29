@@ -10,7 +10,8 @@ This directory contains the operational, architectural, API, security and develo
 | Install and operate Control Plane or Agent on Android/Termux | [Operations guide](operations.md) |
 | Diagnose startup, Git, PHP, package, Cloudflare and WebSocket failures | [Troubleshooting](troubleshooting.md) |
 | Understand accounts, tokens, secrets, roles and isolation boundaries | [Security model](security.md) |
-| Integrate with the HTTP API or Agent WebSocket | [API reference](api.md) |
+| Integrate with the Control Plane HTTP API or Agent WebSocket | [Control Plane API reference](control-plane-api.md) |
+| Use the versioned Pro API and API keys | [Yevqo Pro REST API](api.md) |
 | Build, test, package and contribute to the repository | [Development guide](development.md) |
 
 ## Feature guides
