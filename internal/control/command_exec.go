@@ -33,8 +33,11 @@ func runControlCommandCombinedOutput(ctx context.Context, cmd *exec.Cmd) ([]byte
 }
 
 func runControlCommandWithFallback(ctx context.Context, cmd *exec.Cmd, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
+	return runControlCommandWithFallbackUsing(ctx, cmd, controlAndroidFallbackShell(), run)
+}
+
+func runControlCommandWithFallbackUsing(ctx context.Context, cmd *exec.Cmd, shell string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
 	output, err := run(cmd)
-	shell := controlAndroidFallbackShell()
 	if !errors.Is(err, syscall.EACCES) || shell == "" {
 		return output, err
 	}
