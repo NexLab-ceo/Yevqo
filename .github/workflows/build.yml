@@ -3,9 +3,6 @@ name: Build Yevqo
 run-name: Yevqo build #${{ github.run_number }}
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
   workflow_call:
 
