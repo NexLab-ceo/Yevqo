@@ -175,8 +175,10 @@ func (s *Server) handleCloudflareTunnelCreate(w http.ResponseWriter, r *http.Req
 		message := "Agent could not install cloudflared"
 		if installed != nil && installed.Message != "" {
 			message = installed.Message
+		} else if installErr != nil {
+			message = "Agent cloudflared installation request failed: " + installErr.Error()
 		}
-		apiError(w, shared.ErrBadRequest(message))
+		apiError(w, shared.ErrBadGateway(message))
 		return
 	}
 
