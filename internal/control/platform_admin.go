@@ -26,17 +26,6 @@ func (s *Server) isPlatformAdmin(ctx context.Context, userID int64, username str
 	return s.platformAdminRole(ctx, userID, username) != ""
 }
 
-func (s *Server) ensurePrimaryPlatformAdmin(ctx context.Context) error {
-	if strings.TrimSpace(s.adminUsername) == "" {
-		return nil
-	}
-	_, err := s.db.conn.ExecContext(ctx, `
-		INSERT INTO platform_admins(user_id,role)
-		SELECT id,'owner' FROM users WHERE username=?
-		ON DUPLICATE KEY UPDATE role='owner'`, s.adminUsername)
-	return err
-}
-
 type adminStatusWriter struct {
 	http.ResponseWriter
 	status int
@@ -53,17 +42,35 @@ func (w *adminStatusWriter) Write(data []byte) (int, error) {
 	return w.ResponseWriter.Write(data)
 }
 
+func (w *adminStatusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (w *adminStatusWriter) Flush() {
+	if w.status == 0 { w.WriteHeader(http.StatusOK) }
+	if flusher, ok := w.ResponseWriter.(http.Flusher); ok { flusher.Flush() }
+}
+
+func platformAdminCanMutate(role, method string) bool {
+	return role != "auditor" || method == http.MethodGet || method == http.MethodHead
+}
+
+func platformAdminAuditOutcome(status int) string {
+	if status == http.StatusForbidden || status == http.StatusUnauthorized { return "denied" }
+	if status >= 400 { return "failure" }
+	return "success"
+}
+
 func (s *Server) recordPlatformAdminAudit(r *http.Request, user *sharedAdminActor, status int) {
 	if user == nil || s.db == nil { return }
 	if status == 0 { status = http.StatusOK }
-	outcome := "success"
-	if status == http.StatusForbidden || status == http.StatusUnauthorized { outcome = "denied" } else if status >= 400 { outcome = "failure" }
+	outcome := platformAdminAuditOutcome(status)
+	path := r.URL.Path
+	if len(path) > 255 { path = path[:255] }
 	ctx, cancel := context.WithTimeout(context.Background(), 1500*time.Millisecond)
 	defer cancel()
 	_, _ = s.db.conn.ExecContext(ctx, `
 		INSERT INTO platform_admin_audit(actor_user_id,actor_role,action,method,path,outcome,status_code,ip,request_id)
 		VALUES(?,?,?,?,?,?,?,?,?)`,
-		user.id, user.role, r.Method+" "+r.URL.Path, r.Method, r.URL.Path, outcome, status, clientIP(r), systemRequestIDFromContext(r.Context()))
+		user.id, user.role, r.Method+" "+path, r.Method, path, outcome, status, clientIP(r), systemRequestIDFromContext(r.Context()))
 }
 
 type sharedAdminActor struct {
@@ -84,7 +91,7 @@ func (srv *Server) RequireAdmin(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		actor := &sharedAdminActor{id:user.ID, role:role}
-		if role == "auditor" && r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if !platformAdminCanMutate(role, r.Method) {
 			w.WriteHeader(http.StatusForbidden)
 			srv.recordPlatformAdminAudit(r, actor, http.StatusForbidden)
 			return
@@ -185,8 +192,12 @@ func (s *Server) handlePlatformAdmins(w http.ResponseWriter, r *http.Request) {
 		in.Role=strings.ToLower(strings.TrimSpace(in.Role))
 		if in.UserID<1 || (in.Role!="admin" && in.Role!="auditor"){http.Error(w,"user_id and role admin/auditor are required",http.StatusBadRequest);return}
 		if in.UserID==actor.ID{http.Error(w,"owner role cannot be changed",http.StatusConflict);return}
-		var exists int
-		if err:=s.db.conn.QueryRowContext(r.Context(),`SELECT 1 FROM users WHERE id=?`,in.UserID).Scan(&exists);err!=nil{http.NotFound(w,r);return}
+		var targetUsername string
+		if err:=s.db.conn.QueryRowContext(r.Context(),`SELECT username FROM users WHERE id=?`,in.UserID).Scan(&targetUsername);err!=nil{http.NotFound(w,r);return}
+		if targetUsername==s.adminUsername { http.Error(w,"primary owner role cannot be changed",http.StatusConflict);return }
+		var existingRole string
+		roleErr:=s.db.conn.QueryRowContext(r.Context(),`SELECT role FROM platform_admins WHERE user_id=?`,in.UserID).Scan(&existingRole)
+		if roleErr==nil && existingRole=="owner" { http.Error(w,"owner role cannot be changed",http.StatusConflict);return }
 		_,err:=s.db.conn.ExecContext(r.Context(),`
 			INSERT INTO platform_admins(user_id,role,created_by)
 			VALUES(?,?,?)
