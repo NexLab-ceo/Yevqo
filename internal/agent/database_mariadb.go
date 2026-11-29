@@ -50,7 +50,7 @@ func runMariaSQL(ctx context.Context, dataDir, database, sqlText string) error {
 	cmd := exec.CommandContext(ctx, cli, args...)
 	cmd.Stdin = strings.NewReader(sqlText)
 	var stderr bytes.Buffer; cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil {
+	if err := runCommandWithFallbackContext(ctx, cmd); err != nil {
 		if ctx.Err() != nil { return fmt.Errorf("MariaDB command timed out") }
 		msg := trimOutput(stderr.String()); if msg == "" { return fmt.Errorf("MariaDB operation failed") }
 		return fmt.Errorf("MariaDB operation failed: %s", msg)
@@ -288,7 +288,7 @@ func createMariaDBBackup(req shared.CreateDatabaseBackup) (*shared.DatabaseBacku
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Minute); defer cancel()
 	cmd := exec.CommandContext(ctx, dump, append(mariaAdminArgs(dataDir), "--single-transaction", "--routines", "--triggers", "--events", "--hex-blob", req.Database)...)
 	cmd.Stdout = file; var stderr bytes.Buffer; cmd.Stderr = &stderr
-	if err := cmd.Run(); err != nil { return nil, fmt.Errorf("MariaDB backup failed: %s", trimOutput(stderr.String())) }
+	if err := runCommandWithFallbackContext(ctx, cmd); err != nil { return nil, fmt.Errorf("MariaDB backup failed: %s", trimOutput(stderr.String())) }
 	if err := file.Sync(); err != nil { return nil, err }; if err := file.Close(); err != nil { return nil, err }
 	info, err := os.Stat(path); if err != nil { return nil, err }; if info.Size() < 64 { return nil, fmt.Errorf("MariaDB backup is unexpectedly small") }
 	check, err := os.Open(path); if err != nil { return nil, err }; scanner := bufio.NewScanner(io.LimitReader(check, 4096)); scanner.Buffer(make([]byte, 1024), 4096)
@@ -315,7 +315,7 @@ func restoreMariaDBBackup(req shared.RestoreDatabaseBackup) error {
 	go func() { rewriteErr := rewriteMariaDBDump(f, writer, req.Database.Database); _ = writer.CloseWithError(rewriteErr); _ = f.Close() }()
 	cmd := exec.CommandContext(ctx, cli, append(mariaAdminArgs(dataDir), req.Database.Database)...); cmd.Stdin = reader
 	var stderr bytes.Buffer; cmd.Stderr = &stderr
-	err = cmd.Run(); _ = reader.Close()
+	err = runCommandWithFallbackContext(ctx, cmd); _ = reader.Close()
 	if err != nil {
 		cleanupCtx, cancelCleanup := context.WithTimeout(context.Background(), 30*time.Second)
 		_ = runMariaSQL(cleanupCtx, dataDir, "", "DROP DATABASE IF EXISTS "+mariaQuoteIdentifier(req.Database.Database)+"; DROP USER IF EXISTS "+mariaQuoteIdentifier(req.Database.Username)+"@'127.0.0.1';")
