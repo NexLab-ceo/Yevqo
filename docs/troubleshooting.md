@@ -19,7 +19,7 @@ Android/Termux may reject direct execution of a package script or binary in a ba
 
 ### Termux `pkg`
 
-For the Cloudflare install path, current Agent code first tries to execute Termux's `pkg` command normally. If the operating system returns `EACCES`, it retries by passing the `pkg` script as a positional script argument to Android's `/system/bin/sh`. The package operation remains timeout-bounded. This fallback is limited to permission-denied errors; other package-manager failures are returned. The one-command standalone installer and legacy source installers also retry Termux pkg through the system shell only when the shell reports exit status 126.
+For the Cloudflare install path, current Agent code first tries to execute Termux's `pkg` command normally. If the operating system returns `EACCES`, it retries by invoking the `pkg` script explicitly with Termux Bash. This is important because the current Termux `pkg` implementation uses Bash arrays, `[[ ... ]]`, process substitution and Bash parameter expansion; Android's `/system/bin/sh` is not a compatible interpreter. The package operation remains timeout-bounded. This fallback is limited to permission-denied errors; other package-manager failures are returned. The one-command standalone installer and legacy source installers also retry Termux pkg through Bash only when the shell reports exit status 126.
 
 The Agent also applies the same EACCES-only fallback when starting the installed cloudflared connector. If connector startup fails, its temporary token file is removed. After installing an Agent build containing these fixes, retry **Install cloudflared**. If it still fails, capture:
 - The complete error after the operation.
