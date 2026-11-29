@@ -2,7 +2,7 @@ package control
 
 import (
 	"bytes"
-	"context"
+	"database/sql"
 	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
@@ -106,4 +106,3 @@ func (s *Server) handleCurrentSubscription(w http.ResponseWriter,r *http.Request
 	writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"subscription":out})
 }
 
-var _ = context.Background
