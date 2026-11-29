@@ -41,6 +41,7 @@ curl -fL --connect-timeout 20 --max-time 60 --retry 3 "$UPDATE_BASE/latest.json"
 VERSION="$(jq -er '.version' "$TMP/latest.json")" || fail "Published Agent version metadata is invalid."
 ASSET="$(jq -er '.filename' "$TMP/latest.json")" || fail "Published Agent filename metadata is invalid."
 EXPECTED="$(jq -er '.sha256' "$TMP/latest.json")" || fail "Published Agent checksum metadata is invalid."
+[ "${#VERSION}" -le 64 ] || fail "Published Agent version is too long."
 case "$VERSION" in [0-9]*) ;; *) fail "Invalid Agent version in published metadata." ;; esac
 case "$VERSION" in *[!0-9A-Za-z.+:~_-]*) fail "Invalid Agent version characters." ;; esac
 [ "$ASSET" = "yevqo_${VERSION}_aarch64.deb" ] || fail "Invalid Agent package filename."
