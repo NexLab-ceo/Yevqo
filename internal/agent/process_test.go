@@ -108,6 +108,35 @@ func TestDeployRequiresExplicitProjectCodeConsent(t *testing.T) {
 	}
 }
 
+func TestStartCommandFallsBackOnPermissionDenied(t *testing.T) {
+	root := t.TempDir()
+	binary := filepath.Join(root, "termux-php")
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(binary, "-S", "127.0.0.1:8123", "-t", ".")
+	cmd.Dir = root
+	var output strings.Builder
+	cmd.Stdout = &output
+	cmd.Stderr = &output
+	fallback, err := exec.LookPath("sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	started, err := startCommandWithFallback(cmd, fallback)
+	if err != nil {
+		t.Fatalf("expected fallback shell to start runtime: %v", err)
+	}
+	if err := started.Wait(); err != nil {
+		t.Fatalf("fallback runtime exited with error: %v; output=%q", err, output.String())
+	}
+	for _, want := range []string{"<-S>", "<127.0.0.1:8123>", "<-t>", "<.>"} {
+		if !strings.Contains(output.String(), want) {
+			t.Fatalf("fallback did not preserve argument %q: %q", want, output.String())
+		}
+	}
+}
+
 func TestNodeStartCommandUsesPackageManagerWithoutShell(t *testing.T) {
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "package.json"), []byte("{\"scripts\":{\"start\":\"node server.js\"}}"), 0o600); err != nil { t.Fatal(err) }
