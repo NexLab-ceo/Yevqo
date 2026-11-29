@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"sort"
 	"strings"
@@ -302,7 +303,7 @@ func main() {
 
 // androidFallbackShell returns Android's system shell only inside Termux.
 func androidFallbackShell() string {
-	if os.Getenv("PREFIX") == "" {
+	if runtime.GOOS != "android" && os.Getenv("PREFIX") == "" {
 		return ""
 	}
 	if info, err := os.Stat("/system/bin/sh"); err == nil && info.Mode().IsRegular() {
