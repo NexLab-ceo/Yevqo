@@ -5,7 +5,7 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/bin"
 cat > "$TMP/bin/pkg" <<'PKG'
-#/bin/sh
+#!/bin/sh
 printf '<%s>\n' "$@"
 PKG
 chmod 700 "$TMP/bin/pkg"
