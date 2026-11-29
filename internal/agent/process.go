@@ -303,26 +303,28 @@ func main() {
 
 // androidFallbackShell returns Android's system shell only inside Termux.
 func runCommandOutputWithFallback(ctx context.Context, cmd *exec.Cmd) ([]byte, error) {
-	output, err := cmd.Output()
-	if !errors.Is(err, syscall.EACCES) {
-		return output, err
-	}
-	shell := androidFallbackShell()
-	if shell == "" {
+	return runCommandOutputWithFallbackUsing(ctx, cmd, androidFallbackShell(), func(candidate *exec.Cmd) ([]byte, error) {
+		return candidate.Output()
+	})
+}
+
+func runCommandOutputWithFallbackUsing(ctx context.Context, cmd *exec.Cmd, fallbackShell string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
+	output, err := run(cmd)
+	if !errors.Is(err, syscall.EACCES) || fallbackShell == "" {
 		return output, err
 	}
 	args := []string{"-c", "exec \"$@\"", "yevqo-exec", cmd.Path}
 	if len(cmd.Args) > 1 {
 		args = append(args, cmd.Args[1:]...)
 	}
-	fallback := exec.CommandContext(ctx, shell, args...)
+	fallback := exec.CommandContext(ctx, fallbackShell, args...)
 	fallback.Dir = cmd.Dir
 	fallback.Env = cmd.Env
 	fallback.Stdin = cmd.Stdin
 	fallback.SysProcAttr = cmd.SysProcAttr
 	fallback.ExtraFiles = cmd.ExtraFiles
 	fallback.WaitDelay = cmd.WaitDelay
-	fallbackOutput, fallbackErr := fallback.Output()
+	fallbackOutput, fallbackErr := run(fallback)
 	if fallbackErr != nil {
 		return fallbackOutput, fmt.Errorf("direct command execution denied: %v; Android shell fallback failed: %w", err, fallbackErr)
 	}
