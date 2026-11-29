@@ -869,7 +869,7 @@ func (m *ProcessManager) DeploySite(siteID, path string, port int, runtime strin
 	if rebuild && runtime == "go" {
 		cmd := exec.Command("go", "build", "-o", "site", ".")
 		cmd.Dir = absPath
-		buildOut, buildErr := cmd.CombinedOutput()
+		buildOut, buildErr := runCommandCombinedOutputWithFallback(context.Background(), cmd)
 		out += string(buildOut)
 		if buildErr != nil { return 0, out, fmt.Errorf("go build: %w", buildErr) }
 	}
