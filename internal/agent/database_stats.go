@@ -19,7 +19,7 @@ func collectPostgresDatabaseStats(req shared.GetDatabaseStats)(shared.DatabaseSt
  ctx,cancel:=context.WithTimeout(context.Background(),15*time.Second);defer cancel()
  cmd:=exec.CommandContext(ctx,psql,"-X","-w","-A","-t","-v","ON_ERROR_STOP=1","-h",prefix+"/tmp","-p",fmt.Sprint(req.Port),"-d",req.Database);cmd.Stdin=strings.NewReader(query)
  env:=make([]string,0,len(os.Environ())+1);for _,item:=range os.Environ(){if !strings.HasPrefix(item,"PG"){env=append(env,item)}};cmd.Env=append(env,"PGCONNECT_TIMEOUT=5")
- out,err:=cmd.Output();if err!=nil{if ctx.Err()!=nil{return shared.DatabaseStats{},fmt.Errorf("database stats query timed out")};return shared.DatabaseStats{},fmt.Errorf("could not query PostgreSQL database stats")}
+ out,err:=runCommandOutputWithFallback(ctx,cmd);if err!=nil{if ctx.Err()!=nil{return shared.DatabaseStats{},fmt.Errorf("database stats query timed out")};return shared.DatabaseStats{},fmt.Errorf("could not query PostgreSQL database stats")}
  var stats shared.DatabaseStats;if err:=json.Unmarshal([]byte(strings.TrimSpace(string(out))),&stats);err!=nil{return stats,fmt.Errorf("invalid PostgreSQL stats response")}
  stats.CapturedAt=time.Now().UTC();return stats,nil
 }
