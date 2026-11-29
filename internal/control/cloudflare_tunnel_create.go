@@ -250,7 +250,7 @@ func (s *Server) handleCloudflareTunnelCreate(w http.ResponseWriter, r *http.Req
 		if result != nil && result.Message != "" {
 			message = result.Message
 		}
-		apiError(w, shared.ErrBadRequest(message))
+		apiError(w, shared.ErrBadGateway(message))
 		return
 	}
 	tx, err := s.db.conn.BeginTx(ctx, nil)
