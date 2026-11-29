@@ -49,7 +49,7 @@ func (w *adminStatusWriter) Flush() {
 	if flusher, ok := w.ResponseWriter.(http.Flusher); ok { flusher.Flush() }
 }
 
-func platformAdminCanMutate(role, method string) bool {
+func platformAdminRequestAllowed(role, method string) bool {
 	return role != "auditor" || method == http.MethodGet || method == http.MethodHead
 }
 
@@ -91,7 +91,7 @@ func (srv *Server) RequireAdmin(next http.HandlerFunc) http.HandlerFunc {
 			return
 		}
 		actor := &sharedAdminActor{id:user.ID, role:role}
-		if !platformAdminCanMutate(role, r.Method) {
+		if !platformAdminRequestAllowed(role, r.Method) {
 			w.WriteHeader(http.StatusForbidden)
 			srv.recordPlatformAdminAudit(r, actor, http.StatusForbidden)
 			return
