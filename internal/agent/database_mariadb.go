@@ -95,7 +95,7 @@ func installMariaDBServer(req shared.InstallDatabaseServer) (*shared.DatabaseSer
 	args := []string{"--datadir=" + dataDir, "--auth-root-authentication-method=normal", "--skip-test-db"}
 	
 	if !managedExisting {
-		out, err := exec.CommandContext(ctx, installDB, args...).CombinedOutput()
+		out, err := runCommandCombinedOutputWithFallback(ctx, exec.CommandContext(ctx, installDB, args...))
 		if err != nil { return nil, fmt.Errorf("MariaDB system-table initialization failed: %s", trimOutput(string(out))) }
 		markerFile, err := os.OpenFile(managedMarker, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 		if err != nil { return nil, fmt.Errorf("could not mark initialized MariaDB data directory: %w", err) }
@@ -105,7 +105,7 @@ func installMariaDBServer(req shared.InstallDatabaseServer) (*shared.DatabaseSer
 	}
 	if err := startMariaDB(dataDir, req.Port, req.MaxConnections, req.SSLMode); err != nil { return nil, err }
 	cli, err := mariaCLI(); if err != nil { return nil, err }
-	versionOut, _ := exec.CommandContext(ctx, cli, "--version").CombinedOutput()
+	versionOut, _ := runCommandCombinedOutputWithFallback(ctx, exec.CommandContext(ctx, cli, "--version"))
 	version := strings.TrimSpace(string(versionOut)); if version == "" { version = "MariaDB (version unavailable)" }
 	return &shared.DatabaseServerInstallResult{Version: version, DataDirectory: dataDir, Port: req.Port}, nil
 }
@@ -175,7 +175,7 @@ func manageMariaDBServer(req shared.DatabaseServerAction, action string) error {
 	if action == "start" { max := req.MaxConnections; if max < 1 { max = 100 }; return startMariaDB(dataDir, req.Port, max, req.SSLMode) }
 	admin, err := exec.LookPath("mariadb-admin"); if err != nil { admin, err = exec.LookPath("mysqladmin") }; if err != nil { return fmt.Errorf("mariadb-admin is not installed") }
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second); defer cancel()
-	out, err := exec.CommandContext(ctx, admin, append(mariaAdminArgs(dataDir), "shutdown")...).CombinedOutput()
+	out, err := runCommandCombinedOutputWithFallback(ctx, exec.CommandContext(ctx, admin, append(mariaAdminArgs(dataDir), "shutdown")...))
 	if err != nil { if ctx.Err() != nil { return fmt.Errorf("MariaDB shutdown timed out") }; if strings.Contains(strings.ToLower(string(out)), "connect") { return nil }; return fmt.Errorf("MariaDB shutdown failed: %s", trimOutput(string(out))) }
 	return nil
 }
