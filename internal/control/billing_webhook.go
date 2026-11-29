@@ -100,7 +100,16 @@ func (s *Server) handleBillingWebhook(w http.ResponseWriter, r *http.Request) {
 	result,err:=tx.ExecContext(r.Context(),`INSERT IGNORE INTO billing_webhook_events(event_id,event_type,occurred_at,payload_sha256) VALUES(?,?,?,?)`,event.EventID,event.Type,occurred,hex.EncodeToString(digest[:]))
 	if err!=nil { apiError(w,shared.ErrInternal("could not record billing event")); return }
 	affected,_:=result.RowsAffected()
-	if affected==0 { _=tx.Commit(); writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"duplicate":true}); return }
+	if affected==0 {
+		var previousDigest string
+		if err=tx.QueryRowContext(r.Context(),`SELECT payload_sha256 FROM billing_webhook_events WHERE event_id=?`,event.EventID).Scan(&previousDigest); err!=nil { apiError(w,shared.ErrInternal("could not verify duplicate billing event")); return }
+		if previousDigest!=hex.EncodeToString(digest[:]) { apiError(w,shared.ErrConflict("billing event ID was reused with a different payload")); return }
+		_=tx.Commit(); writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"duplicate":true}); return
+	}
+	var existingOwner int64
+	ownerErr:=tx.QueryRowContext(r.Context(),`SELECT user_id FROM user_subscriptions WHERE provider=? AND external_subscription_id=? FOR UPDATE`,event.Provider,event.SubscriptionID).Scan(&existingOwner)
+	if ownerErr==nil && existingOwner!=event.UserID { apiError(w,shared.ErrConflict("external subscription is already linked to another account")); return }
+	if ownerErr!=nil && ownerErr!=sql.ErrNoRows { apiError(w,shared.ErrInternal("could not verify external subscription owner")); return }
 	var exists int
 	if err=tx.QueryRowContext(r.Context(),`SELECT COUNT(*) FROM users WHERE id=?`,event.UserID).Scan(&exists); err!=nil || exists!=1 { apiError(w,shared.ErrNotFound("billing account not found")); return }
 	var lastEvent sql.NullTime
