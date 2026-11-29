@@ -2,7 +2,7 @@
     import { onMount } from 'svelte';
     import { goto } from '$app/navigation';
     import { me } from '$lib/api.js';
-    import { adminListUsers, adminStats, adminGetPlatformSettings, adminSavePlatformSettings, adminGetAgentPackage, adminUploadAgentPackage, adminGetSubscriptionPlans, adminSaveSubscriptionPlans, createControlPlaneBackup } from '$lib/api.js';
+    import { adminListUsers, adminStats, adminGetPlatformSettings, adminSavePlatformSettings, adminGetAgentPackage, adminUploadAgentPackage, adminGetSubscriptionPlans, adminSaveSubscriptionPlans, createControlPlaneBackup, adminHealth, adminAudit, adminListPlatformAdmins, adminAddPlatformAdmin, adminRemovePlatformAdmin } from '$lib/api.js';
     import { notify } from '$lib/stores.js';
     import Button from '$lib/components/Button.svelte';
     import Card from '$lib/components/Card.svelte';
@@ -23,6 +23,18 @@
     let userStatusFilter = 'all';
     let backupBusy = false;
     let backupResult = null;
+    let adminRole = 'owner';
+    let systemHealth = null;
+    let systemHealthLoading = false;
+    let auditEvents = [];
+    let auditLoading = false;
+    let platformAdmins = [];
+    let platformAdminsLoading = false;
+    let newAdminUserId = '';
+    let newAdminRole = 'admin';
+    let adminAccessSaving = false;
+    $: isPlatformOwner = adminRole === 'owner';
+    $: isReadOnlyAdmin = adminRole === 'auditor';
     $: filteredUsers = users;
     let activeTab = 'overview';
     let agentPackage = null;
@@ -45,7 +57,10 @@
             goto('/overview');
             return;
         }
+        adminRole = session.data.user.admin_role || 'owner';
         await loadAll();
+        await loadAdminSystemData();
+        if (adminRole === 'owner') await loadPlatformAdmins();
         await loadPlatformSettings();
         await loadAgentPackage();
         await loadSubscriptionPlans();
@@ -95,6 +110,49 @@
         if (picker) picker.value = '';
         if (checksumPicker) checksumPicker.value = '';
         notify('Yevqo Agent опубликован. Устройства смогут получить обновление с этого сервера.', 'success');
+    }
+
+    async function loadAdminSystemData() {
+        systemHealthLoading = true;
+        auditLoading = true;
+        const [healthRes, auditRes] = await Promise.all([adminHealth(), adminAudit()]);
+        systemHealthLoading = false;
+        auditLoading = false;
+        if (healthRes.ok) systemHealth = healthRes.data?.health || null;
+        else reportAdminError('Не удалось получить состояние Control Plane', healthRes);
+        if (auditRes.ok) auditEvents = auditRes.data?.events || [];
+        else reportAdminError('Не удалось загрузить административный аудит', auditRes);
+    }
+
+    async function loadPlatformAdmins() {
+        if (!isPlatformOwner) return;
+        platformAdminsLoading = true;
+        const res = await adminListPlatformAdmins();
+        platformAdminsLoading = false;
+        if (!res.ok) { reportAdminError('Не удалось загрузить администраторов платформы', res); return; }
+        platformAdmins = res.data?.admins || [];
+    }
+
+    async function addPlatformAdmin() {
+        if (!isPlatformOwner || adminAccessSaving || !newAdminUserId.trim()) return;
+        adminAccessSaving = true;
+        const res = await adminAddPlatformAdmin(newAdminUserId, newAdminRole);
+        adminAccessSaving = false;
+        if (!res.ok) { reportAdminError('Не удалось назначить роль платформы', res); return; }
+        newAdminUserId = '';
+        await loadPlatformAdmins();
+        notify('Права платформы обновлены', 'success');
+    }
+
+    async function removePlatformAdmin(userId) {
+        if (!isPlatformOwner || adminAccessSaving) return;
+        if (!confirm('Отозвать административный доступ у этого аккаунта?')) return;
+        adminAccessSaving = true;
+        const res = await adminRemovePlatformAdmin(userId);
+        adminAccessSaving = false;
+        if (!res.ok) { reportAdminError('Не удалось отозвать доступ', res); return; }
+        await loadPlatformAdmins();
+        notify('Административный доступ отозван', 'success');
     }
 
     async function createAdminBackup() {
@@ -233,10 +291,16 @@
 
     <div class="admin-tabs">
         <button class:active={activeTab === 'overview'} on:click={() => activeTab = 'overview'}>Обзор и пользователи</button>
-        <button class:active={activeTab === 'settings'} on:click={() => activeTab = 'settings'}>Настройки платформы</button>
-        <button class:active={activeTab === 'packages'} on:click={() => activeTab = 'packages'}>Agent-пакеты</button>
-        <button class:active={activeTab === 'subscriptions'} on:click={() => activeTab = 'subscriptions'}>Подписки</button>
-        <button class:active={activeTab === 'operations'} on:click={() => activeTab = 'operations'}>Система</button>
+        {#if !isReadOnlyAdmin}
+            <button class:active={activeTab === 'settings'} on:click={() => activeTab = 'settings'}>Настройки платформы</button>
+            <button class:active={activeTab === 'packages'} on:click={() => activeTab = 'packages'}>Agent-пакеты</button>
+            <button class:active={activeTab === 'subscriptions'} on:click={() => activeTab = 'subscriptions'}>Подписки</button>
+        {/if}
+        <button class:active={activeTab === 'operations'} on:click={() => { activeTab = 'operations'; loadAdminSystemData(); }}>Система</button>
+        <button class:active={activeTab === 'audit'} on:click={() => { activeTab = 'audit'; loadAdminSystemData(); }}>Аудит</button>
+        {#if isPlatformOwner}
+            <button class:active={activeTab === 'access'} on:click={() => { activeTab = 'access'; loadPlatformAdmins(); }}>Доступы</button>
+        {/if}
     </div>
     {#if activeTab === 'packages'}
         <div class="platform-settings">
@@ -323,9 +387,74 @@
                 </Card>
             {/if}
         </div>
+    {:else if activeTab === 'audit'}
+        <div class="platform-settings admin-operations">
+            <div class="section-header"><div><h2 class="section-title">Журнал административных действий</h2><p class="setting-help">Записываются изменения, запросы на изменение и отказы в доступе. Записи доступны только администраторам платформы.</p></div><Button size="sm" on:click={loadAdminSystemData} disabled={auditLoading}>Обновить</Button></div>
+            <Card>
+                {#if auditLoading}<p class="setting-help">Загрузка журнала…</p>
+                {:else if auditEvents.length === 0}<p class="setting-help">Административных действий пока нет.</p>
+                {:else}
+                    <div class="admin-audit-list">
+                        {#each auditEvents as event (event.id)}
+                            <div class="admin-audit-row">
+                                <div><strong>{event.action}</strong><small>{event.username || 'Удалённый аккаунт'} · {event.role}</small></div>
+                                <div><span class:failed={event.outcome !== 'success'}>{event.outcome}</span><small>{event.status_code} · {event.ip || 'IP неизвестен'}</small></div>
+                                <time>{new Date(event.created_at).toLocaleString()}</time>
+                                <code>{event.request_id || '—'}</code>
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
+            </Card>
+        </div>
+    {:else if activeTab === 'access' && isPlatformOwner}
+        <div class="platform-settings admin-operations">
+            <div class="section-header"><div><h2 class="section-title">Администраторы платформы</h2><p class="setting-help">Добавляй только существующие аккаунты по их числовому ID. Owner — основной администратор, Admin — полный доступ, Auditor — только чтение.</p></div><Button size="sm" on:click={loadPlatformAdmins} disabled={platformAdminsLoading}>Обновить</Button></div>
+            <Card>
+                <h3>Выдать доступ</h3>
+                <div class="admin-access-form">
+                    <input type="number" min="1" bind:value={newAdminUserId} placeholder="ID существующего пользователя" />
+                    <select bind:value={newAdminRole}><option value="admin">Admin · полный доступ</option><option value="auditor">Auditor · только чтение</option></select>
+                    <Button on:click={addPlatformAdmin} disabled={!newAdminUserId.trim() || adminAccessSaving}>{adminAccessSaving ? 'Сохранение…' : 'Назначить роль'}</Button>
+                </div>
+            </Card>
+            <Card>
+                <h3>Назначенные роли</h3>
+                {#if platformAdminsLoading}<p class="setting-help">Загрузка…</p>
+                {:else}
+                    <div class="admin-audit-list">
+                        {#each platformAdmins as item (item.user_id)}
+                            <div class="admin-audit-row">
+                                <div><strong>{item.username}</strong><small>{item.email} · ID {item.user_id}</small></div>
+                                <span class="admin-role-chip">{item.role}</span>
+                                {#if item.role !== 'owner'}<Button size="sm" variant="danger" on:click={() => removePlatformAdmin(item.user_id)} disabled={adminAccessSaving}>Отозвать</Button>{:else}<small>Основной владелец</small>{/if}
+                            </div>
+                        {/each}
+                    </div>
+                {/if}
+            </Card>
+        </div>
     {:else if activeTab === 'operations'}
         <div class="platform-settings admin-operations">
             <div class="section-header"><div><h2 class="section-title">Операции Control Plane</h2><p class="setting-help">Инструменты обслуживания сервера. Действия выполняются на текущем Control Plane.</p></div></div>
+            <Card>
+                <div class="section-header"><div><h3>Состояние Control Plane</h3><p class="setting-help">Проверка соединения с БД, диска и ресурсов процесса.</p></div><Button size="sm" on:click={loadAdminSystemData} disabled={systemHealthLoading}>Проверить</Button></div>
+                {#if systemHealthLoading}<p class="setting-help">Проверка…</p>
+                {:else if systemHealth}
+                    <div class="health-grid">
+                        <div><small>Общий статус</small><strong class:failed={systemHealth.status !== 'ok'}>{systemHealth.status}</strong></div>
+                        <div><small>База данных</small><strong class:failed={systemHealth.database !== 'ok'}>{systemHealth.database}</strong></div>
+                        <div><small>Подключённые Agent</small><strong>{systemHealth.connected_agents}</strong></div>
+                        <div><small>Uptime</small><strong>{Math.floor((systemHealth.uptime_seconds || 0) / 3600)} ч {Math.floor(((systemHealth.uptime_seconds || 0) % 3600) / 60)} мин</strong></div>
+                        <div><small>Память процесса</small><strong>{(systemHealth.memory_alloc_bytes / 1024 / 1024).toFixed(1)} MiB</strong></div>
+                        <div><small>Goroutines</small><strong>{systemHealth.goroutines}</strong></div>
+                        {#if systemHealth.disk_available_bytes !== undefined}<div><small>Свободно на диске</small><strong>{(systemHealth.disk_available_bytes / 1024 / 1024 / 1024).toFixed(2)} GiB</strong></div>{/if}
+                        {#if systemHealth.disk_total_bytes !== undefined}<div><small>Всего на диске</small><strong>{(systemHealth.disk_total_bytes / 1024 / 1024 / 1024).toFixed(2)} GiB</strong></div>{/if}
+                    </div>
+                    <p class="setting-help">Последняя проверка: {new Date(systemHealth.checked_at).toLocaleString()}</p>
+                {:else}<p class="setting-help">Данные о состоянии пока не загружены.</p>{/if}
+            </Card>
+            {#if !isReadOnlyAdmin}
             <Card>
                 <h3>Резервная копия Control Plane</h3>
                 <p class="setting-help">Создаёт сжатый SQL-дамп базы данных Control Plane в каталоге резервных копий. Файлы и конфигурация Termux в этот дамп не входят.</p>
@@ -334,6 +463,7 @@
                     <div class="backup-result"><strong>Резервная копия создана</strong>{#if backupResult.file_name}<code>{backupResult.file_name}</code>{/if}{#if backupResult.size_bytes}<span>{(backupResult.size_bytes / 1024 / 1024).toFixed(2)} MiB</span>{/if}</div>
                 {/if}
             </Card>
+            {/if}
             <Card>
                 <h3>Журналы и диагностика</h3>
                 <p class="setting-help">Открывай системные журналы при проблемах запуска, интеграций, базы данных или Agent.</p>
@@ -514,6 +644,19 @@
     .backup-result { display:flex; flex-wrap:wrap; gap:12px; margin-top:14px; color:var(--text-muted); font-size:12px; }
     .backup-result strong { color:var(--success); }
     .backup-result code { overflow-wrap:anywhere; }
+    .admin-audit-list { display:flex; flex-direction:column; gap:0; }
+    .admin-audit-row { display:grid; grid-template-columns:minmax(150px,1.3fr) minmax(100px,.7fr) minmax(150px,1fr) minmax(90px,.8fr); gap:12px; align-items:center; padding:12px 0; border-bottom:1px solid var(--border); font-size:12px; }
+    .admin-audit-row:last-child { border-bottom:0; }
+    .admin-audit-row small { display:block; color:var(--text-muted); margin-top:4px; }
+    .admin-audit-row code { overflow-wrap:anywhere; color:var(--text-muted); }
+    .admin-audit-row .failed, .health-grid .failed { color:var(--danger); }
+    .admin-role-chip { padding:4px 8px; border:1px solid var(--border); border-radius:6px; width:max-content; }
+    .admin-access-form { display:grid; grid-template-columns:1fr 1fr auto; gap:10px; align-items:center; }
+    .admin-access-form input, .admin-access-form select { min-width:0; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--bg-surface); color:var(--text-main); }
+    .health-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); gap:12px; }
+    .health-grid div { display:flex; flex-direction:column; gap:5px; padding:12px; border:1px solid var(--border); border-radius:8px; }
+    .health-grid small { color:var(--text-muted); }
+    @media (max-width:760px) { .admin-audit-row { grid-template-columns:1fr 1fr; } .admin-access-form { grid-template-columns:1fr; } }
     .admin-tabs { display:flex; gap:8px; margin: 18px 0 24px; border-bottom:1px solid var(--border); }
     .admin-tabs button { background:transparent; color:var(--text-muted); border:0; border-bottom:2px solid transparent; padding:10px 12px; cursor:pointer; }
     .admin-tabs button.active { color:var(--text-main); border-color:var(--accent, #8AB4FF); }
