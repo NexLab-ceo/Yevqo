@@ -28,8 +28,17 @@ func (s *Server) handleAdminUsers(w http.ResponseWriter, r *http.Request) {
 	}
 	perPage := 50
 	offset := (page - 1) * perPage
+	search := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len(search) > 100 { apiError(w, shared.ErrBadRequest("user search query is too long")); return }
+	status := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("status")))
+	switch status {
+	case "", shared.UserFree, shared.UserPro, shared.UserAdvanced, shared.UserCommercial, shared.UserBlocked:
+	default:
+		apiError(w, shared.ErrBadRequest("invalid user status filter"))
+		return
+	}
 
-	users, total, err := s.db.ListUsers(r.Context(), perPage, offset)
+	users, total, err := s.db.ListUsersFiltered(r.Context(), perPage, offset, search, status)
 	if err != nil {
 		apiError(w, err)
 		return
