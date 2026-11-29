@@ -98,6 +98,9 @@ func (s *Server) handleControlPlaneBackup(w http.ResponseWriter, r *http.Request
 	cmd.Stderr = &stderr
 	startedCmd, startErr := startControlCommandWithFallback(ctx, cmd)
 	if startErr != nil {
+		if writer, ok := cmd.Stdout.(*os.File); ok {
+			_ = writer.Close()
+		}
 		apiError(w, shared.ErrInternal("could not start database dump"))
 		return
 	}
