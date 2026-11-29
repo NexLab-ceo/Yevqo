@@ -44,7 +44,14 @@ Example signing input:
 HMAC_SHA256(secret, unix_timestamp + "." + raw_json_body)
 ```
 
-This webhook is the inbound entitlement synchronization boundary, not a payment processor. Checkout-session creation, customer portal links and outbound billing-server authentication still require the matching billing-server API to be configured and implemented; do not advertise self-service payment as available until both sides are deployed and tested.
+The external service API is configured on the Yevqo Control Plane with:
+- `YEVQO_BILLING_API_URL`: HTTPS origin of the separate billing service (no path).
+- `YEVQO_BILLING_API_SECRET`: random shared secret of at least 32 characters. Yevqo signs outbound requests with the same timestamp/body HMAC scheme and sends the two headers above.
+- `YEVQO_BILLING_WEBHOOK_SECRET`: inbound webhook secret; it may be a separate secret.
+
+Yevqo exposes authenticated `POST /api/subscriptions/checkout` (body: `{"plan":"pro"}` or `{"plan":"advanced"}`), `POST /api/subscriptions/portal`, and `GET /api/subscriptions/current`. Checkout calls `POST /v1/checkout-sessions` on the external service with the Yevqo account ID, email, plan code/name, authoritative amount/currency from Yevqo's catalog, and success/cancel URLs. The service must return JSON containing an HTTPS `checkout_url` and optional `session_id`. Portal calls `POST /v1/customer-portal-sessions` with the linked external customer ID and must return an HTTPS `portal_url`. The external service must map the immutable Yevqo `account_id` from checkout metadata into subsequent signed webhook events; it must never accept a browser-supplied account ID as authoritative.
+
+The billing server owns checkout UI, payment-provider credentials, payment methods, recurring invoices, refunds, tax/VAT and provider webhooks. Yevqo never stores card data or provider secrets. The external server API itself must be deployed and tested before self-service payments can be considered live.
 
 ## Device resource policy
 
