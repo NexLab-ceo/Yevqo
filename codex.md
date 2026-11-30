@@ -790,3 +790,10 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - The previous runit environment fix was added to the package's `packaging/setup-agent.sh`, but the screenshot came from the already-published `.deb` and the user-facing install flow is served by `NexLab-ceo/yevqo-website` at `https://yevqo.cc.cd/install.sh`. Updating only the source package setup script does not change that public installer or an already-published `.deb`.
 - Updated the website repository's `main/install.sh` to export `SVDIR=$PREFIX/var/service` and `LOGDIR=$PREFIX/var/log/sv` immediately before invoking the installed `yevqo-setup`. This fixes service discovery in the current public install flow without requiring a new `.deb` build.
 - Kept the same Termux runit paths in `packaging/setup-agent.sh` for future package builds. No pairing flow, URL, credentials, or data paths were changed. No package build or physical Termux verification was run.
+
+
+## 2026-11-30 — Agent WebSocket DNS resolution on Termux
+
+- Physical installation confirmed that the `yevqo` runit service now starts, but the Agent process cannot resolve `app.yevqo.cc.cd`: Go's default resolver attempts `[::1]:53`, which refuses connections on this Android/Termux setup.
+- Added an Agent-specific `net.Resolver` that reads nameservers from `$PREFIX/etc/resolv.conf` first and `/etc/resolv.conf` as fallback. The WebSocket dialer now uses this resolver for its TCP/TLS connection while preserving normal system fallback if no nameserver is configured.
+- Added parser regression tests. Go tests and a physical Termux reconnect test have not yet been run. No DEB build was launched.
