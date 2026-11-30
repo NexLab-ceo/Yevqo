@@ -776,3 +776,10 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Static hosting no longer requires PHP or Python. PHP remains the runtime for PHP applications; Go, Node.js, and custom start commands retain their existing paths.
 - The listener binds to `127.0.0.1`. The process receives the deployment port as an argument; `yevqo.yml` `run.port` remains validated against the deployment port, so no static-server port is hardcoded.
 - Added handler tests for index-file serving and invalid document roots. Source was updated on `main`; Go tests, Android/Termux runtime verification, and package builds have not been run. Do not trigger the manual DEB build unless explicitly requested.
+
+
+## 2026-11-30 — Fix standalone Agent service setup in non-login Termux shells
+
+- The standalone package installer can invoke `yevqo-setup` immediately after installing `termux-services`, before the current shell has loaded Termux profile exports. In that case `SVDIR` may be unset and `sv up yevqo` resolves the service directory incorrectly, producing `unable to change to service directory: file does not exist` even though the setup script created the service directory.
+- `packaging/setup-agent.sh` now exports `SVDIR=$PREFIX/var/service` and `LOGDIR=$PREFIX/var/log` before calling `sv-enable` / `sv up`, so service commands use the intended Termux runit paths in both login and non-login shells.
+- Existing Agent credentials and data are not changed. CI and physical Termux verification remain pending. No package build was launched.
