@@ -1,6 +1,8 @@
 package agent
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -13,8 +15,19 @@ func TestParseAgentResolverConfig(t *testing.T) {
 }
 
 func TestAgentDNSServersPreferTermuxPrefix(t *testing.T) {
-	t.Setenv("PREFIX", t.TempDir())
-	if got := agentDNSServers(); len(got) != 0 {
-		t.Fatalf("expected no configured DNS servers, got %#v", got)
+	prefix := t.TempDir()
+	resolverDir := filepath.Join(prefix, "etc")
+	if err := os.MkdirAll(resolverDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	resolverPath := filepath.Join(resolverDir, "resolv.conf")
+	if err := os.WriteFile(resolverPath, []byte("nameserver 8.8.8.8\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PREFIX", prefix)
+
+	got := agentDNSServers()
+	if len(got) != 1 || got[0] != "8.8.8.8" {
+		t.Fatalf("expected Termux DNS server 8.8.8.8, got %#v", got)
 	}
 }
