@@ -355,10 +355,12 @@ func (c *Client) writePump() {
 		pingPayload, _ := shared.Marshal(shared.Envelope{Event: &shared.Event{Event: "ping"}})
 		if err := ws.WriteMessage(websocket.BinaryMessage, pingPayload); err != nil {
 			c.writeMu.Unlock()
+			log.Printf("write heartbeat device=%s: %v", c.cfg.DeviceID, err)
 			return
 		}
 		if err := ws.WriteMessage(websocket.PingMessage, nil); err != nil {
 			c.writeMu.Unlock()
+			log.Printf("write ping device=%s: %v", c.cfg.DeviceID, err)
 			return
 		}
 		c.writeMu.Unlock()
