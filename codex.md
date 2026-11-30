@@ -811,3 +811,12 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - The CI run after removing the unused import reached the Go tests and failed only in `TestAgentDNSServersPreferTermuxPrefix`: the test expected no DNS servers but unintentionally fell through to the GitHub runner's `/etc/resolv.conf` (`127.0.0.53`).
 - Reworked the test to create an isolated temporary Termux `PREFIX/etc/resolv.conf` containing `8.8.8.8` and assert that this configured server is preferred. Production DNS resolver behavior is unchanged.
 - Fix committed on `main`; the next automatic CI run must confirm the suite. No DEB build was triggered.
+
+
+## 2026-11-30 — WebSocket command-disconnect diagnostics
+
+- The reported failure pattern is that the Agent WebSocket remains stable while idle and disconnects after a Control Plane command. This does not establish whether the server or Agent initiates the close.
+- Added explicit Control Plane WebSocket write/ping failure logs, including the device ID, in `internal/control/websocket.go`.
+- Added Agent heartbeat/ping write failure logs, including the configured device ID, in `internal/agent/client.go`.
+- These are diagnostic-only changes; command behavior and connection lifecycle were not intentionally changed. Do not claim the disconnect is fixed until the new logs identify the failing side and the CI run passes.
+- No DEB packaging workflow was started. Physical Termux verification is still required.
