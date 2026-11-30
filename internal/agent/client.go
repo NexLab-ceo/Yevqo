@@ -11,6 +11,7 @@ import (
 	"log"
 	"regexp"
 	"net/http"
+	"net"
 	"os/exec"
 	"runtime"
 	"sync"
@@ -167,9 +168,11 @@ func (c *Client) connect(ctx context.Context) error {
 		return errors.New("token is empty (edit agent.json)")
 	}
 
+	netDialer := newAgentNetDialer()
 	dialer := websocket.Dialer{
 		HandshakeTimeout: 10 * time.Second,
 		TLSClientConfig:  &tls.Config{InsecureSkipVerify: false},
+		NetDialContext:   netDialer.DialContext,
 	}
 
 	log.Printf("connecting to %s...", c.cfg.ServerURL)
