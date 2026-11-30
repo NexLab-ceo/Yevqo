@@ -797,3 +797,10 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Physical installation confirmed that the `yevqo` runit service now starts, but the Agent process cannot resolve `app.yevqo.cc.cd`: Go's default resolver attempts `[::1]:53`, which refuses connections on this Android/Termux setup.
 - Added an Agent-specific `net.Resolver` that reads nameservers from `$PREFIX/etc/resolv.conf` first and `/etc/resolv.conf` as fallback. The WebSocket dialer now uses this resolver for its TCP/TLS connection while preserving normal system fallback if no nameserver is configured.
 - Added parser regression tests. Go tests and a physical Termux reconnect test have not yet been run. No DEB build was launched.
+
+
+## 2026-11-30 — Fix CI compile failure in Agent DNS client
+
+- The latest `ci.yml` run failed during `go test ./...` because `internal/agent/client.go` imported `net` without using it; the DNS dialer implementation lives in the dedicated resolver file and does not require that import in the WebSocket client.
+- Removed the unused import on `main`. This is a compile-only cleanup; no DNS behavior or runtime configuration changed.
+- The latest failed run was `46415374225` (`Test Go packages`); subsequent push CI is required to confirm the fix. No package build was triggered.
