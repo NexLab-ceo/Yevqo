@@ -804,3 +804,10 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - The latest `ci.yml` run failed during `go test ./...` because `internal/agent/client.go` imported `net` without using it; the DNS dialer implementation lives in the dedicated resolver file and does not require that import in the WebSocket client.
 - Removed the unused import on `main`. This is a compile-only cleanup; no DNS behavior or runtime configuration changed.
 - The latest failed run was `46415374225` (`Test Go packages`); subsequent push CI is required to confirm the fix. No package build was triggered.
+
+
+## 2026-11-30 — Correct DNS resolver test isolation
+
+- The CI run after removing the unused import reached the Go tests and failed only in `TestAgentDNSServersPreferTermuxPrefix`: the test expected no DNS servers but unintentionally fell through to the GitHub runner's `/etc/resolv.conf` (`127.0.0.53`).
+- Reworked the test to create an isolated temporary Termux `PREFIX/etc/resolv.conf` containing `8.8.8.8` and assert that this configured server is preferred. Production DNS resolver behavior is unchanged.
+- Fix committed on `main`; the next automatic CI run must confirm the suite. No DEB build was triggered.
