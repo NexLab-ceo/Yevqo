@@ -201,15 +201,24 @@ func (c *AgentConn) writePump() {
 		case msg, ok := <-c.send:
 			_ = c.ws.SetWriteDeadline(time.Now().Add(wsWriteWait))
 			if !ok {
+				deviceID := int64(0)
+				if c.Device != nil { deviceID = c.Device.ID }
+				log.Printf("ws write: send channel closed device=%d", deviceID)
 				_ = c.ws.WriteMessage(websocket.CloseMessage, []byte{})
 				return
 			}
 			if err := c.ws.WriteMessage(websocket.BinaryMessage, msg); err != nil {
+				deviceID := int64(0)
+				if c.Device != nil { deviceID = c.Device.ID }
+				log.Printf("ws write message device=%d: %v", deviceID, err)
 				return
 			}
 		case <-ticker.C:
 			_ = c.ws.SetWriteDeadline(time.Now().Add(wsWriteWait))
 			if err := c.ws.WriteMessage(websocket.PingMessage, nil); err != nil {
+				deviceID := int64(0)
+				if c.Device != nil { deviceID = c.Device.ID }
+				log.Printf("ws write ping device=%d: %v", deviceID, err)
 				return
 			}
 		}
