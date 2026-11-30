@@ -783,3 +783,10 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - The standalone package installer can invoke `yevqo-setup` immediately after installing `termux-services`, before the current shell has loaded Termux profile exports. In that case `SVDIR` may be unset and `sv up yevqo` resolves the service directory incorrectly, producing `unable to change to service directory: file does not exist` even though the setup script created the service directory.
 - `packaging/setup-agent.sh` now exports `SVDIR=$PREFIX/var/service` and `LOGDIR=$PREFIX/var/log` before calling `sv-enable` / `sv up`, so service commands use the intended Termux runit paths in both login and non-login shells.
 - Existing Agent credentials and data are not changed. CI and physical Termux verification remain pending. No package build was launched.
+
+
+## 2026-11-30 — Fix the public yevqo.cc.cd installer entry point
+
+- The previous runit environment fix was added to the package's `packaging/setup-agent.sh`, but the screenshot came from the already-published `.deb` and the user-facing install flow is served by `NexLab-ceo/yevqo-website` at `https://yevqo.cc.cd/install.sh`. Updating only the source package setup script does not change that public installer or an already-published `.deb`.
+- Updated the website repository's `main/install.sh` to export `SVDIR=$PREFIX/var/service` and `LOGDIR=$PREFIX/var/log/sv` immediately before invoking the installed `yevqo-setup`. This fixes service discovery in the current public install flow without requiring a new `.deb` build.
+- Kept the same Termux runit paths in `packaging/setup-agent.sh` for future package builds. No pairing flow, URL, credentials, or data paths were changed. No package build or physical Termux verification was run.
