@@ -17,6 +17,10 @@ else
   AGENT_BIN="yevqo-agent"
 fi
 SERVICE_DIR="$PREFIX/var/service/$SERVICE_NAME"
+# dpkg/postinst and non-login installer shells may not load Termux profile exports.
+# runit commands otherwise resolve services relative to the wrong directory.
+export SVDIR="$PREFIX/var/service"
+export LOGDIR="$PREFIX/var/log"
 BOOT_DIR="$HOME/.termux/boot"
 
 log(){ printf '==> %s
