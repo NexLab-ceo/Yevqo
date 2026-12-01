@@ -127,3 +127,33 @@ func TestCommandDeduplicationTracksOneWaiterPerReplacementSession(t *testing.T) 
 		t.Fatalf("completed duplicate should receive cached result: execute=%v cached=%#v", execute, cached)
 	}
 }
+
+
+func TestEndedSessionIsRemovedFromInFlightCommandWaiters(t *testing.T) {
+	client := &Client{commandResults: make(map[string]*commandExecution)}
+	origin := &websocket.Conn{}
+	ended := &websocket.Conn{}
+	active := &websocket.Conn{}
+
+	execution, shouldExecute, _ := client.beginCommand("long-running", origin)
+	if !shouldExecute { t.Fatal("initial command did not start") }
+	client.beginCommand("long-running", ended)
+	client.beginCommand("long-running", active)
+
+	client.forgetSession(ended)
+	if _, ok := execution.waiters[ended]; ok {
+		t.Fatal("ended WebSocket remains retained as a result waiter")
+	}
+	if _, ok := execution.waiters[active]; !ok {
+		t.Fatal("active replacement WebSocket was removed")
+	}
+
+	result := &shared.Result{Id:"long-running",Ok:true}
+	waiters := client.completeCommand(execution, result)
+	if len(waiters) != 1 {
+		t.Fatalf("expected only active session to receive replay, got %d",len(waiters))
+	}
+	if _, ok := waiters[active]; !ok {
+		t.Fatal("active session did not receive result replay")
+	}
+}
