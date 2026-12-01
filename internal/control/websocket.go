@@ -23,6 +23,8 @@ const (
 	wsPingPeriod     = 30 * time.Second
 	wsMaxMessageSize = 1 << 20
 	wsCommandTimeout = 10 * time.Minute
+	wsAckTimeout = 3 * time.Second
+	wsSendAttempts = 3
 )
 
 var upgrader = websocket.Upgrader{
@@ -102,12 +104,17 @@ func (h *Hub) CloseUserConnections(userID int64) int {
 	return closed
 }
 
+type pendingCommand struct {
+	ack chan struct{}
+	result chan *shared.Result
+}
+
 // AgentConn — одно соединение с агентом.
 type AgentConn struct {
 	Device    *shared.Device
 	ws        *websocket.Conn
 	send      chan []byte
-	pending   map[string]chan *shared.Result
+	pending   map[string]*pendingCommand
 	pendingMu sync.Mutex
 	done      chan struct{}
 	doneOnce  sync.Once
@@ -125,7 +132,7 @@ func (srv *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 	conn := &AgentConn{
 		ws:      ws,
 		send:    make(chan []byte, 32),
-		pending: make(map[string]chan *shared.Result),
+		pending: make(map[string]*pendingCommand),
 		done:    make(chan struct{}),
 		hub:     srv.hub,
 		db:      srv.db,
@@ -180,6 +187,8 @@ func (c *AgentConn) readPump(srv *Server) {
 		switch {
 		case env.AuthReq != nil:
 			c.handleAuth(srv, env.AuthReq)
+		case env.Ack != nil:
+			c.handleAck(env.Ack)
 		case env.Result != nil:
 			c.handleResult(env.Result)
 		case env.Event != nil:
@@ -305,22 +314,31 @@ func (c *AgentConn) shutdown() {
 		pending := c.pending
 		c.pending = make(map[string]chan *shared.Result)
 		c.pendingMu.Unlock()
-		for _, ch := range pending {
-			select { case ch <- &shared.Result{Ok:false,Message:"Agent disconnected"}: default: }
+		for _, command := range pending {
+			select { case command.result <- &shared.Result{Ok:false,Message:"Agent disconnected"}: default: }
 		}
 	})
 }
 
-func (c *AgentConn) handleResult(res *shared.Result) {
+func (c *AgentConn) handleAck(ack *shared.CommandAck) {
+	if ack == nil || ack.Id == "" { return }
 	c.pendingMu.Lock()
-	ch, ok := c.pending[res.Id]
-	if ok {
-		delete(c.pending, res.Id)
+	if command := c.pending[ack.Id]; command != nil {
+		select { case <-command.ack: default: close(command.ack) }
 	}
 	c.pendingMu.Unlock()
+}
+
+func (c *AgentConn) handleResult(res *shared.Result) {
+	if res == nil || res.Id == "" { return }
+	c.pendingMu.Lock()
+	command, ok := c.pending[res.Id]
 	if ok {
-		ch <- res
+		delete(c.pending, res.Id)
+		select { case <-command.ack: default: close(command.ack) }
 	}
+	c.pendingMu.Unlock()
+	if ok { select { case command.result <- res: default: } }
 }
 
 func (c *AgentConn) handleEvent(srv *Server, ev *shared.Event) {
@@ -392,63 +410,60 @@ func (c *AgentConn) handleEvent(srv *Server, ev *shared.Event) {
 
 func (c *AgentConn) SendCommand(ctx context.Context, action string, payload interface{}) (*shared.Result, error) {
 	cmdID, err := GenerateToken(16)
-	if err != nil {
-		return nil, err
-	}
-
+	if err != nil { return nil, err }
 	var payloadBytes []byte
 	if payload != nil {
 		payloadBytes, err = shared.Marshal(payload)
-		if err != nil {
-			return nil, fmt.Errorf("marshal payload: %w", err)
-		}
+		if err != nil { return nil, fmt.Errorf("marshal payload: %w", err) }
 	}
-
-	env := shared.Envelope{
-		Command: &shared.Command{
-			Id:      cmdID,
-			Action:  action,
-			Payload: payloadBytes,
-			TraceID: systemRequestIDFromContext(ctx),
-		},
-	}
-	msg, err := shared.Marshal(env)
-	if err != nil {
-		return nil, fmt.Errorf("marshal envelope: %w", err)
-	}
-
+	msg, err := shared.Marshal(shared.Envelope{Command:&shared.Command{Id:cmdID, Action:action, Payload:payloadBytes, TraceID:systemRequestIDFromContext(ctx)}})
+	if err != nil { return nil, fmt.Errorf("marshal envelope: %w", err) }
 	commandTimeout := wsCommandTimeout
 	if action == "build_site" || action == "deploy" || action == "rebuild" || action == "rollback_site_release" { commandTimeout = 3 * time.Hour }
-	ch := make(chan *shared.Result, 1)
+	pending := &pendingCommand{ack:make(chan struct{}), result:make(chan *shared.Result, 1)}
 	c.pendingMu.Lock()
-	c.pending[cmdID] = ch
+	c.pending[cmdID] = pending
 	c.pendingMu.Unlock()
-
-	select {
-	case c.send <- msg:
-	case <-c.done:
-		c.pendingMu.Lock(); delete(c.pending,cmdID); c.pendingMu.Unlock()
-		return nil, fmt.Errorf("agent disconnected")
-	case <-ctx.Done():
-		c.pendingMu.Lock(); delete(c.pending,cmdID); c.pendingMu.Unlock()
-		return nil, ctx.Err()
-	case <-time.After(wsWriteWait):
-		c.pendingMu.Lock(); delete(c.pending,cmdID); c.pendingMu.Unlock()
-		return nil, fmt.Errorf("write timeout")
-	}
-
-	select {
-	case res := <-ch:
-		return res, nil
-	case <-c.done:
-		return nil, fmt.Errorf("agent disconnected")
-	case <-ctx.Done():
-		return nil, ctx.Err()
-	case <-time.After(commandTimeout):
+	defer func() {
 		c.pendingMu.Lock()
-		delete(c.pending, cmdID)
+		if c.pending[cmdID] == pending { delete(c.pending, cmdID) }
 		c.pendingMu.Unlock()
-		return nil, fmt.Errorf("command timeout: %s", action)
+	}()
+
+	acknowledged := false
+	for attempt := 1; attempt <= wsSendAttempts; attempt++ {
+		select { case <-pending.ack: acknowledged = true; default: }
+		if acknowledged { break }
+		select {
+		case c.send <- msg:
+		case <-c.done: return nil, fmt.Errorf("agent disconnected before command delivery")
+		case <-ctx.Done(): return nil, ctx.Err()
+		case <-time.After(wsWriteWait): return nil, fmt.Errorf("command send queue timeout")
+		}
+		timer := time.NewTimer(wsAckTimeout)
+		select {
+		case <-pending.ack:
+			acknowledged = true
+			if !timer.Stop() { select { case <-timer.C: default: } }
+		case <-timer.C:
+		case <-c.done:
+			if !timer.Stop() { select { case <-timer.C: default: } }
+			return nil, fmt.Errorf("agent disconnected while waiting for acknowledgement")
+		case <-ctx.Done():
+			if !timer.Stop() { select { case <-timer.C: default: } }
+			return nil, ctx.Err()
+		}
+	}
+	if !acknowledged { select { case <-pending.ack: acknowledged = true; default: } }
+	if !acknowledged { return nil, fmt.Errorf("command delivery failed: no Agent acknowledgement after %d attempts", wsSendAttempts) }
+
+	timer := time.NewTimer(commandTimeout)
+	defer timer.Stop()
+	select {
+	case res := <-pending.result: return res, nil
+	case <-c.done: return nil, fmt.Errorf("agent disconnected after acknowledging command")
+	case <-ctx.Done(): return nil, ctx.Err()
+	case <-timer.C: return nil, fmt.Errorf("command execution timeout: %s (Agent acknowledged delivery)", action)
 	}
 }
 
