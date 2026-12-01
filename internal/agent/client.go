@@ -289,7 +289,7 @@ func (c *Client) runSession(ctx context.Context) {
 
 	go func() {
 		defer stop()
-		c.writePump()
+		c.writePump(done)
 	}()
 
 	go func() {
@@ -348,11 +348,16 @@ func (c *Client) readPump(ctx context.Context) {
 }
 
 // writePump пишет сообщения серверу.
-func (c *Client) writePump() {
+func (c *Client) writePump(done <-chan struct{}) {
 	ticker := time.NewTicker(PingPeriod)
 	defer ticker.Stop()
 
-	for range ticker.C {
+	for {
+		select {
+		case <-done:
+			return
+		case <-ticker.C:
+		}
 		c.mu.Lock()
 		ws := c.ws
 		c.mu.Unlock()
