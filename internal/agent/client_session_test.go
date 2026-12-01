@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/gorilla/websocket"
+	"veltrix/internal/shared"
 )
 
 func testWebSocketPair(t *testing.T) (*websocket.Conn, *websocket.Conn) {
