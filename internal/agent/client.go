@@ -282,6 +282,12 @@ func (c *Client) connect(ctx context.Context) error {
 
 func (c *Client) runSession(ctx context.Context) {
 	done := make(chan struct{})
+	sessionCtx, cancelSession := context.WithCancel(ctx)
+	defer cancelSession()
+	c.mu.Lock()
+	ws := c.ws
+	c.mu.Unlock()
+	if ws == nil { return }
 	var once sync.Once
 	stop := func() {
 		once.Do(func() { close(done) })
@@ -289,44 +295,29 @@ func (c *Client) runSession(ctx context.Context) {
 
 	go func() {
 		defer stop()
-		c.writePump(done)
+		c.writePump(done, ws)
 	}()
 
 	go func() {
 		defer stop()
-		c.readPump(ctx)
+		c.readPump(sessionCtx, ws)
 	}()
 
-	go c.metricsPump(ctx, done)
+	go c.metricsPump(sessionCtx, done, ws)
 
 	<-done
 
 	c.mu.Lock()
-	if c.ws != nil {
-		_ = c.ws.Close()
-		c.ws = nil
-	}
+	_ = ws.Close()
+	if c.ws == ws { c.ws = nil }
 	c.mu.Unlock()
 }
 
 // readPump читает сообщения от сервера.
-func (c *Client) readPump(ctx context.Context) {
-	defer func() {
-		c.mu.Lock()
-		if c.ws != nil {
-			_ = c.ws.Close()
-		}
-		c.mu.Unlock()
-	}()
+func (c *Client) readPump(ctx context.Context, ws *websocket.Conn) {
+	defer ws.Close()
 
 	for {
-		c.mu.Lock()
-		ws := c.ws
-		c.mu.Unlock()
-		if ws == nil {
-			return
-		}
-
 		_, msg, err := ws.ReadMessage()
 		if err != nil {
 			if websocket.IsUnexpectedCloseError(err, websocket.CloseGoingAway, websocket.CloseNormalClosure) {
@@ -342,13 +333,13 @@ func (c *Client) readPump(ctx context.Context) {
 		}
 
 		if env.Command != nil {
-			go c.handleCommand(ctx, env.Command)
+			go c.handleCommand(ctx, ws, env.Command)
 		}
 	}
 }
 
 // writePump пишет сообщения серверу.
-func (c *Client) writePump(done <-chan struct{}) {
+func (c *Client) writePump(done <-chan struct{}, ws *websocket.Conn) {
 	ticker := time.NewTicker(PingPeriod)
 	defer ticker.Stop()
 
@@ -358,13 +349,6 @@ func (c *Client) writePump(done <-chan struct{}) {
 			return
 		case <-ticker.C:
 		}
-		c.mu.Lock()
-		ws := c.ws
-		c.mu.Unlock()
-		if ws == nil {
-			return
-		}
-
 		c.writeMu.Lock()
 		_ = ws.SetWriteDeadline(time.Now().Add(WriteWait))
 		pingPayload, _ := shared.Marshal(shared.Envelope{Event: &shared.Event{Event: "ping"}})
@@ -386,12 +370,9 @@ func (c *Client) writePump(done <-chan struct{}) {
 // ОБРАБОТКА КОМАНД
 // ============================================================
 
-func (c *Client) sendEnvelope(env *shared.Envelope) error {
+func (c *Client) sendEnvelope(ws *websocket.Conn, env *shared.Envelope) error {
 	msg, err := shared.Marshal(env)
 	if err != nil { return fmt.Errorf("marshal websocket envelope: %w", err) }
-	c.mu.Lock()
-	ws := c.ws
-	c.mu.Unlock()
 	if ws == nil { return errors.New("not connected") }
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
@@ -399,15 +380,15 @@ func (c *Client) sendEnvelope(env *shared.Envelope) error {
 	return ws.WriteMessage(websocket.BinaryMessage, msg)
 }
 
-func (c *Client) sendCommandResult(result *shared.Result) {
-	if err := c.sendEnvelope(&shared.Envelope{Result:result}); err != nil {
+func (c *Client) sendCommandResult(ws *websocket.Conn, result *shared.Result) {
+	if err := c.sendEnvelope(ws, &shared.Envelope{Result:result}); err != nil {
 		log.Printf("write command result id=%s: %v", result.Id, err)
 	}
 }
 
-func (c *Client) handleCommand(ctx context.Context, cmd *shared.Command) {
+func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *shared.Command) {
 	if cmd == nil || cmd.Id == "" { return }
-	if err := c.sendEnvelope(&shared.Envelope{Ack:&shared.CommandAck{Id:cmd.Id}}); err != nil {
+	if err := c.sendEnvelope(ws, &shared.Envelope{Ack:&shared.CommandAck{Id:cmd.Id}}); err != nil {
 		log.Printf("write command ack id=%s: %v", cmd.Id, err)
 	}
 
@@ -420,7 +401,7 @@ func (c *Client) handleCommand(ctx context.Context, cmd *shared.Command) {
 			c.commandMu.Lock()
 			result := existing.result
 			c.commandMu.Unlock()
-			if result != nil { c.sendCommandResult(result) }
+			if result != nil { c.sendCommandResult(ws, result) }
 		default:
 		}
 		return
@@ -484,6 +465,13 @@ func (c *Client) handleCommand(ctx context.Context, cmd *shared.Command) {
 
 // SendEvent отправляет событие серверу (например, лог или ping).
 func (c *Client) SendEvent(event string, payload interface{}) error {
+	c.mu.Lock()
+	ws := c.ws
+	c.mu.Unlock()
+	return c.sendEventTo(ws, event, payload)
+}
+
+func (c *Client) sendEventTo(ws *websocket.Conn, event string, payload interface{}) error {
 	payloadBytes, err := shared.Marshal(payload)
 	if err != nil {
 		return fmt.Errorf("marshal event payload: %w", err)
@@ -501,9 +489,6 @@ func (c *Client) SendEvent(event string, payload interface{}) error {
 		return fmt.Errorf("marshal envelope: %w", err)
 	}
 
-	c.mu.Lock()
-	ws := c.ws
-	c.mu.Unlock()
 	if ws == nil {
 		return errors.New("not connected")
 	}
@@ -546,7 +531,7 @@ func (c *Client) flushSystemLogs() {
 }
 
 // metricsPump periodically pushes device metrics to the Control Plane.
-func (c *Client) metricsPump(ctx context.Context, done <-chan struct{}) {
+func (c *Client) metricsPump(ctx context.Context, done <-chan struct{}, ws *websocket.Conn) {
 	ticker := time.NewTicker(60 * time.Second)
 	defer ticker.Stop()
 	for {
@@ -561,7 +546,7 @@ func (c *Client) metricsPump(ctx context.Context, done <-chan struct{}) {
 				log.Printf("metrics collection: %v", err)
 				continue
 			}
-			if err := c.SendEvent("metrics", metrics); err != nil {
+			if err := c.sendEventTo(ws, "metrics", metrics); err != nil {
 				log.Printf("metrics push: %v", err)
 				return
 			}
