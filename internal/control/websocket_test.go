@@ -1,7 +1,9 @@
 package control
 
 import (
+	"context"
 	"testing"
+	"time"
 
 	"veltrix/internal/shared"
 )
@@ -70,4 +72,51 @@ func TestAgentConnResultAlsoConfirmsDelivery(t *testing.T) {
 		t.Fatal("Result was not forwarded to the waiting command")
 	}
 	if len(conn.pending) != 0 { t.Fatalf("completed command remains pending: %d",len(conn.pending)) }
+}
+
+func TestSendCommandReturnsBufferedResultWhenConnectionClosesDuringAckWait(t *testing.T) {
+	conn := &AgentConn{
+		send: make(chan []byte, 1),
+		pending: make(map[string]*pendingCommand),
+		done: make(chan struct{}),
+	}
+	resultCh := make(chan *shared.Result, 1)
+	errCh := make(chan error, 1)
+	go func() {
+		result, err := conn.SendCommand(context.Background(), "get_metrics", nil)
+		if err != nil {
+			errCh <- err
+			return
+		}
+		resultCh <- result
+	}()
+
+	var command shared.Envelope
+	select {
+	case message := <-conn.send:
+		if err := shared.Unmarshal(message, &command); err != nil {
+			t.Fatalf("decode command: %v", err)
+		}
+	case <-time.After(2 * time.Second):
+		t.Fatal("command was not queued")
+	}
+	if command.Command == nil || command.Command.Id == "" {
+		t.Fatal("queued message did not contain a command ID")
+	}
+
+	// Make the final Result and disconnect visible together while SendCommand
+	// is waiting for its delivery ACK.
+	conn.handleResult(&shared.Result{Id: command.Command.Id, Ok: true, Message: "completed"})
+	conn.shutdown()
+
+	select {
+	case result := <-resultCh:
+		if result == nil || !result.Ok || result.Message != "completed" {
+			t.Fatalf("unexpected command result: %#v", result)
+		}
+	case err := <-errCh:
+		t.Fatalf("buffered command result was lost during disconnect: %v", err)
+	case <-time.After(2 * time.Second):
+		t.Fatal("SendCommand did not return")
+	}
 }
