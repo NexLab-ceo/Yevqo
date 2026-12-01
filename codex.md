@@ -868,3 +868,12 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Added Client.forgetSession, called from runSession cleanup, to remove the ending socket from every in-flight command's waiter set under commandMu. Other active replacement sessions remain registered and still receive the final result.
 - Added TestEndedSessionIsRemovedFromInFlightCommandWaiters to verify stale waiter removal and replay to the still-active session.
 - Commits: d3d7eed (Agent cleanup) and f728129 (regression test). CI verification is pending. No DEB packaging/build workflow was started; physical Termux verification remains outstanding.
+
+
+## 2026-12-01 — Register Agent command state before acknowledging delivery
+
+- The WebSocket audit found a narrow ordering race in Agent.handleCommand: it wrote the delivery ACK before inserting the command ID into the in-memory deduplication table (or registering a replacement-session waiter).
+- The Control Plane stops retrying after ACK, so an immediate disconnect in that interval could leave an acknowledged command without registered deduplication/replay state.
+- Agent now registers the command execution or replacement-session waiter first and only then writes ACK. Duplicate IDs remain protected from repeated execution.
+- Added TestHandleCommandRegistersExecutionBeforeWritingAck. It holds the Agent WebSocket write lock, invokes command handling, and verifies the command is already registered while ACK transmission is blocked; it then checks that ACK is the first response.
+- Automated CI verification is required. No DEB packaging workflow was started; physical Termux verification remains outstanding.
