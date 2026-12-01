@@ -304,6 +304,13 @@ func (c *Client) runSession(ctx context.Context) {
 	}()
 
 	go c.metricsPump(sessionCtx, done, ws)
+	go func() {
+		select {
+		case <-ctx.Done():
+			stop()
+		case <-done:
+		}
+	}()
 
 	<-done
 
@@ -396,14 +403,16 @@ func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *sha
 	if existing := c.commandResults[cmd.Id]; existing != nil {
 		done := existing.done
 		c.commandMu.Unlock()
-		select {
-		case <-done:
+		// A repeated command ID can arrive on a replacement WebSocket while
+		// the original execution is still running. Replay its result on this
+		// session as soon as the original execution completes.
+		go func() {
+			<-done
 			c.commandMu.Lock()
 			result := existing.result
 			c.commandMu.Unlock()
 			if result != nil { c.sendCommandResult(ws, result) }
-		default:
-		}
+		}()
 		return
 	}
 	execution := &commandExecution{done:make(chan struct{})}
@@ -456,7 +465,10 @@ func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *sha
 	case strings.Contains(cmd.Action, "database"): category = "database"
 	case strings.Contains(cmd.Action, "backup"): category = "backups"
 	}
-	c.emitSystemLog(level, category, message, details)
+	entry := shared.AgentSystemLogEvent{Level: level, Category: category, Source: "agent", Message: message, Timestamp: time.Now().UTC(), Metadata: details}
+	if err := c.sendEventTo(ws, "system_log", entry); err != nil {
+		c.queueSystemLog(level, category, message, details)
+	}
 }
 
 // ============================================================
