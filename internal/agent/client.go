@@ -475,6 +475,23 @@ func (c *Client) completeCommand(execution *commandExecution, result *shared.Res
 	return waiters
 }
 
+func (c *Client) executeCommand(cmd *shared.Command) (result *shared.Result) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			log.Printf("command handler panic id=%s action=%s", cmd.Id, cmd.Action)
+			result = &shared.Result{
+				Ok:        false,
+				Message:   "Agent command handler panicked",
+				ErrorCode: "agent_command_panic",
+			}
+		}
+	}()
+	if c.handler == nil {
+		return &shared.Result{Ok: false, Message: "Agent command handler is unavailable", ErrorCode: "agent_handler_unavailable"}
+	}
+	return c.handler.HandleCommand(cmd)
+}
+
 func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *shared.Command) {
 	if cmd == nil || cmd.Id == "" { return }
 
@@ -491,7 +508,7 @@ func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *sha
 		return
 	}
 
-	result := c.handler.HandleCommand(cmd)
+	result := c.executeCommand(cmd)
 	if result == nil { result = &shared.Result{Ok:false, Message:"Agent returned an empty command result"} }
 	result.Id = cmd.Id
 	waiters := c.completeCommand(execution, result)
