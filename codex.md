@@ -865,3 +865,5 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - `SendCommand` now checks for an already-delivered Result in the send-queue, ACK-wait, disconnect and cancellation paths. A completed command result takes precedence over a generic transport error.
 - Added `TestSendCommandReturnsBufferedResultWhenConnectionClosesDuringAckWait` to cover a Result arriving immediately before connection shutdown.
 - CI is required to validate this change. No DEB packaging/build workflow was started; Termux end-to-end testing remains outstanding.
+
+- Follow-up hardening: shutdown's synthetic pending-command wake-up now carries `ErrorCode: agent_disconnected`. `SendCommand` does not mistake that transport signal for an actual Agent execution Result; a real buffered Result still wins the race. The shutdown unit test asserts the explicit sentinel.
