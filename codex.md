@@ -820,3 +820,13 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Added Agent heartbeat/ping write failure logs, including the configured device ID, in `internal/agent/client.go`.
 - These are diagnostic-only changes; command behavior and connection lifecycle were not intentionally changed. Do not claim the disconnect is fixed until the new logs identify the failing side and the CI run passes.
 - No DEB packaging workflow was started. Physical Termux verification is still required.
+
+
+## 2026-12-01 — WebSocket command acknowledgement and bounded delivery retries
+
+- Added a distinct CommandAck envelope. An ACK confirms command receipt only; Result remains the separate final execution response.
+- Control Plane sends the same command ID and payload up to three total times, waiting three seconds for ACK after each attempt. If no ACK arrives, delivery fails explicitly. Once ACK arrives, the command is never resent; execution retains its separate action-specific timeout.
+- Agent ACKs immediately and keeps a bounded in-memory command-result cache. A repeated ID is ACKed but not executed twice; completed results are replayed. This protects deploys from duplicate execution during same-process delivery retries.
+- Serialized Agent WebSocket write-deadline updates under the WebSocket write mutex. Added Control Plane tests for ACK handling and Result completion.
+- CI must validate these changes; physical Termux verification remains required. The deduplication cache does not survive Agent process restarts; durable recovery is a separate follow-up.
+- No DEB build was started.
