@@ -830,3 +830,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Serialized Agent WebSocket write-deadline updates under the WebSocket write mutex. Added Control Plane tests for ACK handling and Result completion.
 - CI must validate these changes; physical Termux verification remains required. The deduplication cache does not survive Agent process restarts; durable recovery is a separate follow-up.
 - No DEB build was started.
+
+
+## 2026-12-01 — Prefer completed command results during WebSocket teardown
+
+- Reviewed the ACK/RESULT command path after the full CI run completed. A command Result can be received immediately before the WebSocket closes or the HTTP request context is cancelled; Go's `select` may otherwise choose the disconnect/cancellation case even when the Result is already buffered.
+- `AgentConn.SendCommand` now checks for an already-delivered Result before returning a teardown, cancellation, or execution-timeout error. This avoids reporting an unknown outcome when the final command response has already arrived.
+- This is a result-handling reliability improvement, not proof that the original physical Termux disconnect is fixed. CI and real Agent verification are required.
+- No DEB build was started.
