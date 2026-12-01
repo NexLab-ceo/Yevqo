@@ -260,4 +260,40 @@ func TestCommandHandlerPanicReturnsResultWithoutCrashingSession(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("command handler did not return after panic")
 	}
+
+	// A later command must still be processed over the same WebSocket session.
+	client.handler = NewCommandHandler(&Config{DataRoot: t.TempDir()})
+	nextCommand := &shared.Command{Id: "after-panic", Action: "unknown_test_action"}
+	nextDone := make(chan struct{})
+	go func() {
+		client.handleCommand(context.Background(), clientWS, nextCommand)
+		close(nextDone)
+	}()
+	_, message, err = serverWS.ReadMessage()
+	if err != nil {
+		t.Fatalf("read follow-up command ACK: %v", err)
+	}
+	var nextAck shared.Envelope
+	if err := shared.Unmarshal(message, &nextAck); err != nil {
+		t.Fatalf("decode follow-up command ACK: %v", err)
+	}
+	if nextAck.Ack == nil || nextAck.Ack.Id != nextCommand.Id {
+		t.Fatalf("unexpected follow-up ACK: %#v", nextAck)
+	}
+	_, message, err = serverWS.ReadMessage()
+	if err != nil {
+		t.Fatalf("read follow-up command result: %v", err)
+	}
+	var nextResult shared.Envelope
+	if err := shared.Unmarshal(message, &nextResult); err != nil {
+		t.Fatalf("decode follow-up command result: %v", err)
+	}
+	if nextResult.Result == nil || nextResult.Result.Id != nextCommand.Id {
+		t.Fatalf("unexpected follow-up result: %#v", nextResult)
+	}
+	select {
+	case <-nextDone:
+	case <-time.After(2 * time.Second):
+		t.Fatal("follow-up command did not finish on the same session")
+	}
 }
