@@ -37,3 +37,37 @@ func TestAgentConnShutdownFailsPendingCommands(t *testing.T) {
 	}
 	if len(conn.pending)!=0 { t.Fatalf("pending commands remain: %d",len(conn.pending)) }
 }
+
+func TestAgentConnAcknowledgementClosesPendingAck(t *testing.T) {
+	ack := make(chan struct{})
+	result := make(chan *shared.Result, 1)
+	conn := &AgentConn{pending:map[string]*pendingCommand{"cmd-ack":{ack:ack,result:result}}}
+	conn.handleAck(&shared.CommandAck{Id:"cmd-ack"})
+	select {
+	case <-ack:
+	default:
+		t.Fatal("ACK did not release the delivery wait")
+	}
+	if len(conn.pending) != 1 {
+		t.Fatalf("ACK should not remove pending command before Result; got %d", len(conn.pending))
+	}
+}
+
+func TestAgentConnResultAlsoConfirmsDelivery(t *testing.T) {
+	ack := make(chan struct{})
+	result := make(chan *shared.Result, 1)
+	conn := &AgentConn{pending:map[string]*pendingCommand{"cmd-result":{ack:ack,result:result}}}
+	conn.handleResult(&shared.Result{Id:"cmd-result",Ok:true})
+	select {
+	case <-ack:
+	default:
+		t.Fatal("Result did not imply successful delivery")
+	}
+	select {
+	case got := <-result:
+		if !got.Ok { t.Fatalf("unexpected result: %#v", got) }
+	default:
+		t.Fatal("Result was not forwarded to the waiting command")
+	}
+	if len(conn.pending) != 0 { t.Fatalf("completed command remains pending: %d",len(conn.pending)) }
+}
