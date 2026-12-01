@@ -211,3 +211,53 @@ func TestHandleCommandRegistersExecutionBeforeWritingAck(t *testing.T) {
 		t.Fatal("command handler did not finish")
 	}
 }
+
+
+func TestCommandHandlerPanicReturnsResultWithoutCrashingSession(t *testing.T) {
+	clientWS, serverWS := testWebSocketPair(t)
+	client := &Client{
+		handler:        &CommandHandler{},
+		commandResults: make(map[string]*commandExecution),
+	}
+	command := &shared.Command{Id: "panic-command", Action: "start_site", Payload: []byte("{}")}
+
+	done := make(chan struct{})
+	go func() {
+		client.handleCommand(context.Background(), clientWS, command)
+		close(done)
+	}()
+
+	_ = serverWS.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, message, err := serverWS.ReadMessage()
+	if err != nil {
+		t.Fatalf("read command ACK: %v", err)
+	}
+	var ack shared.Envelope
+	if err := shared.Unmarshal(message, &ack); err != nil {
+		t.Fatalf("decode command ACK: %v", err)
+	}
+	if ack.Ack == nil || ack.Ack.Id != command.Id {
+		t.Fatalf("unexpected first Agent response: %#v", ack)
+	}
+
+	_, message, err = serverWS.ReadMessage()
+	if err != nil {
+		t.Fatalf("read command result after handler panic: %v", err)
+	}
+	var resultEnvelope shared.Envelope
+	if err := shared.Unmarshal(message, &resultEnvelope); err != nil {
+		t.Fatalf("decode command result: %v", err)
+	}
+	if resultEnvelope.Result == nil || resultEnvelope.Result.Id != command.Id {
+		t.Fatalf("unexpected command result: %#v", resultEnvelope)
+	}
+	if resultEnvelope.Result.Ok || resultEnvelope.Result.ErrorCode != "agent_command_panic" {
+		t.Fatalf("panic was not converted to a command error: %#v", resultEnvelope.Result)
+	}
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("command handler did not return after panic")
+	}
+}
