@@ -855,3 +855,5 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Repeated command IDs received on a replacement session now wait for the original in-flight execution and replay its cached result over the replacement socket, instead of ACKing and silently returning without a RESULT.
 - The Control Plane WebSocket writer now listens to the connection's `done` channel and exits immediately when its reader shuts the session down, rather than waiting for the next 30-second ping tick.
 - These are lifecycle and delivery fixes based on code-path analysis; they are not yet proven against the original physical Termux failure. The current main-push CI must pass, followed by reconnect/command tests on Termux. No DEB build was started.
+
+- Added `TestOldSessionReaderCannotCloseReplacementSocket` using two real test WebSocket pairs. It closes the old server-side connection after installing a replacement and verifies the replacement still accepts an Agent event. The test is part of the ordinary Go CI suite.
