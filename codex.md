@@ -838,3 +838,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - `AgentConn.SendCommand` now checks for an already-delivered Result before returning a teardown, cancellation, or execution-timeout error. This avoids reporting an unknown outcome when the final command response has already arrived.
 - This is a result-handling reliability improvement, not proof that the original physical Termux disconnect is fixed. CI and real Agent verification are required.
 - No DEB build was started.
+
+
+## 2026-12-01 — Stop Agent heartbeat goroutine when a WebSocket session ends
+
+- Continued the WebSocket lifecycle audit and found that the Agent heartbeat `writePump` waited only on its 30-second ticker. When `readPump` ended a session, the session's `done` channel closed, but the heartbeat goroutine could remain blocked until a later tick; on repeated reconnects this could leave stale heartbeat goroutines and tickers behind.
+- `writePump` now selects on the session `done` channel as well as the heartbeat ticker and exits immediately when the session ends.
+- This fixes a goroutine/ticker lifecycle leak. It does not by itself establish the cause of the original command-triggered WebSocket close; CI and physical Termux testing remain required.
+- No DEB build was started.
