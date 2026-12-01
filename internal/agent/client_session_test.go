@@ -85,3 +85,44 @@ func TestWaitReconnectStopsImmediatelyWhenContextIsCancelled(t *testing.T) {
 		t.Fatalf("reconnect cancellation took too long: %s", elapsed)
 	}
 }
+
+
+func TestCommandDeduplicationTracksOneWaiterPerReplacementSession(t *testing.T) {
+	client := &Client{commandResults: make(map[string]*commandExecution)}
+	origin := &websocket.Conn{}
+	replacement := &websocket.Conn{}
+
+	first, execute, cached := client.beginCommand("same-command", origin)
+	if !execute || cached != nil {
+		t.Fatalf("first delivery should own execution: execute=%v cached=%#v", execute, cached)
+	}
+
+	// Retries on the original socket must not create redundant result writes.
+	if _, execute, cached = client.beginCommand("same-command", origin); execute || cached != nil {
+		t.Fatalf("same-session duplicate should wait for original result")
+	}
+	if len(first.waiters) != 0 {
+		t.Fatalf("origin socket unexpectedly registered as a waiter: %d", len(first.waiters))
+	}
+
+	// Repeated deliveries on one replacement socket are coalesced.
+	client.beginCommand("same-command", replacement)
+	client.beginCommand("same-command", replacement)
+	if len(first.waiters) != 1 {
+		t.Fatalf("expected one waiter for replacement session, got %d", len(first.waiters))
+	}
+
+	result := &shared.Result{Id: "same-command", Ok: true, Message: "completed"}
+	waiters := client.completeCommand(first, result)
+	if len(waiters) != 1 {
+		t.Fatalf("expected one replacement-session replay, got %d", len(waiters))
+	}
+	if _, ok := waiters[replacement]; !ok {
+		t.Fatal("replacement session was not retained for result replay")
+	}
+
+	_, execute, cached = client.beginCommand("same-command", replacement)
+	if execute || cached != result {
+		t.Fatalf("completed duplicate should receive cached result: execute=%v cached=%#v", execute, cached)
+	}
+}
