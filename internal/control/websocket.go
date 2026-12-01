@@ -207,6 +207,8 @@ func (c *AgentConn) writePump() {
 
 	for {
 		select {
+		case <-c.done:
+			return
 		case msg, ok := <-c.send:
 			_ = c.ws.SetWriteDeadline(time.Now().Add(wsWriteWait))
 			if !ok {
