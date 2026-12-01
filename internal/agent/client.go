@@ -477,11 +477,15 @@ func (c *Client) completeCommand(execution *commandExecution, result *shared.Res
 
 func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *shared.Command) {
 	if cmd == nil || cmd.Id == "" { return }
+
+	// Register the command (or its replacement-session waiter) before ACK.
+	// Once the Control Plane receives ACK it will stop delivery retries, so
+	// the deduplication state must already exist at that point.
+	execution, shouldExecute, cachedResult := c.beginCommand(cmd.Id, ws)
 	if err := c.sendEnvelope(ws, &shared.Envelope{Ack:&shared.CommandAck{Id:cmd.Id}}); err != nil {
 		log.Printf("write command ack id=%s: %v", cmd.Id, err)
 	}
 
-	execution, shouldExecute, cachedResult := c.beginCommand(cmd.Id, ws)
 	if !shouldExecute {
 		if cachedResult != nil { c.sendCommandResult(ws, cachedResult) }
 		return
