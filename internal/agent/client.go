@@ -519,6 +519,15 @@ func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *sha
 
 	ok := result.Ok
 	log.Printf("command %s done: ok=%v", cmd.Id, ok)
+	if !ok && cmd.Action == "start_site" && result.Message != "" {
+		// Surface the actionable process-start failure in the local Agent console.
+		// Start-site errors contain diagnostics, not the environment values themselves.
+		cause := strings.Join(strings.Fields(result.Message), " ")
+		if len(cause) > 512 {
+			cause = cause[:512]
+		}
+		log.Printf("command %s start_site failed: %s", cmd.Id, cause)
+	}
 	level := "info"
 	if !ok { level = "error" }
 	details := map[string]interface{}{"command_id": cmd.Id, "action": cmd.Action}
