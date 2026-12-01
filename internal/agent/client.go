@@ -49,6 +49,11 @@ const (
 )
 
 // Client — WebSocket-клиент агента.
+type commandExecution struct {
+	done chan struct{}
+	result *shared.Result
+}
+
 type Client struct {
 	cfg     *Config
 	handler *CommandHandler
@@ -59,6 +64,10 @@ type Client struct {
 	mu      sync.Mutex
 	writeMu sync.Mutex
 	closed  bool
+
+	commandMu sync.Mutex
+	commandResults map[string]*commandExecution
+	commandOrder []string
 }
 
 // NewClient создаёт клиент.
@@ -67,6 +76,7 @@ func NewClient(cfg *Config) *Client {
 		cfg:     cfg,
 		handler: NewCommandHandler(cfg),
 		send:    make(chan []byte, 32),
+		commandResults: make(map[string]*commandExecution),
 	}
 	client.handler.processes.SetLogEmitter(func(siteID, line string) {
 		if err := client.SendEvent("log", shared.LogEvent{SiteId: siteID, Line: line}); err != nil && err.Error() != "not connected" {
@@ -371,42 +381,86 @@ func (c *Client) writePump() {
 // ОБРАБОТКА КОМАНД
 // ============================================================
 
-func (c *Client) handleCommand(ctx context.Context, cmd *shared.Command) {
-	result := c.handler.HandleCommand(cmd)
-
-	respEnv := shared.Envelope{
-		Result: result,
-	}
-
-	msg, err := shared.Marshal(respEnv)
-	if err != nil {
-		log.Printf("marshal result: %v", err)
-		return
-	}
-
+func (c *Client) sendEnvelope(env *shared.Envelope) error {
+	msg, err := shared.Marshal(env)
+	if err != nil { return fmt.Errorf("marshal websocket envelope: %w", err) }
 	c.mu.Lock()
 	ws := c.ws
 	c.mu.Unlock()
-	if ws == nil {
+	if ws == nil { return errors.New("not connected") }
+	c.writeMu.Lock()
+	defer c.writeMu.Unlock()
+	_ = ws.SetWriteDeadline(time.Now().Add(WriteWait))
+	return ws.WriteMessage(websocket.BinaryMessage, msg)
+}
+
+func (c *Client) sendCommandResult(result *shared.Result) {
+	if err := c.sendEnvelope(&shared.Envelope{Result:result}); err != nil {
+		log.Printf("write command result id=%s: %v", result.Id, err)
+	}
+}
+
+func (c *Client) handleCommand(ctx context.Context, cmd *shared.Command) {
+	if cmd == nil || cmd.Id == "" { return }
+	if err := c.sendEnvelope(&shared.Envelope{Ack:&shared.CommandAck{Id:cmd.Id}}); err != nil {
+		log.Printf("write command ack id=%s: %v", cmd.Id, err)
+	}
+
+	c.commandMu.Lock()
+	if existing := c.commandResults[cmd.Id]; existing != nil {
+		done := existing.done
+		c.commandMu.Unlock()
+		select {
+		case <-done:
+			c.commandMu.Lock()
+			result := existing.result
+			c.commandMu.Unlock()
+			if result != nil { c.sendCommandResult(result) }
+		default:
+		}
 		return
 	}
-
-	_ = ws.SetWriteDeadline(time.Now().Add(WriteWait))
-	c.writeMu.Lock()
-	_ = ws.SetWriteDeadline(time.Now().Add(WriteWait))
-	err = ws.WriteMessage(websocket.BinaryMessage, msg)
-	c.writeMu.Unlock()
-	if err != nil {
-		log.Printf("write result: %v", err)
+	execution := &commandExecution{done:make(chan struct{})}
+	c.commandResults[cmd.Id] = execution
+	c.commandOrder = append(c.commandOrder, cmd.Id)
+	for len(c.commandOrder) > 256 {
+		removed := false
+		for i, id := range c.commandOrder {
+			old := c.commandResults[id]
+			if old == nil {
+				c.commandOrder = append(c.commandOrder[:i], c.commandOrder[i+1:]...)
+				removed = true
+				break
+			}
+			select {
+			case <-old.done:
+				delete(c.commandResults, id)
+				c.commandOrder = append(c.commandOrder[:i], c.commandOrder[i+1:]...)
+				removed = true
+			default:
+			}
+			if removed { break }
+		}
+		if !removed { break }
 	}
+	c.commandMu.Unlock()
 
-	ok := result != nil && result.Ok
+	result := c.handler.HandleCommand(cmd)
+	if result == nil { result = &shared.Result{Ok:false, Message:"Agent returned an empty command result"} }
+	result.Id = cmd.Id
+	c.commandMu.Lock()
+	execution.result = result
+	close(execution.done)
+	c.commandMu.Unlock()
+	c.sendCommandResult(result)
+
+	ok := result.Ok
 	log.Printf("command %s done: ok=%v", cmd.Id, ok)
 	level := "info"
 	if !ok { level = "error" }
 	details := map[string]interface{}{"command_id": cmd.Id, "action": cmd.Action}
 	if cmd.TraceID != "" { details["request_id"] = cmd.TraceID }
-	if result != nil && !result.Ok && result.Message != "" { details["cause"] = result.Message }
+	if !ok && result.Message != "" { details["cause"] = result.Message }
 	message := "Agent command completed"
 	if level == "error" { message = "Agent command failed" }
 	category := "command"
