@@ -22,7 +22,7 @@ func TestHubReplacesOldDeviceConnection(t *testing.T) {
 
 func TestAgentConnShutdownFailsPendingCommands(t *testing.T) {
 	resultCh := make(chan *shared.Result, 1)
-	conn := &AgentConn{done:make(chan struct{}),pending:map[string]chan *shared.Result{"cmd-1":resultCh}}
+	conn := &AgentConn{done:make(chan struct{}),pending:map[string]*pendingCommand{"cmd-1":{ack:make(chan struct{}),result:resultCh}}}
 	conn.shutdown()
 	select {
 	case <-conn.done:
