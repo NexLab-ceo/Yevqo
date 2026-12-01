@@ -79,6 +79,19 @@
         const key = siteKey(item);
         if (busySite) return;
         busySite = key;
+
+        // The global list's "Restart" control is rendered for running sites.
+        // Stop the existing process before issuing start_site; the Agent
+        // correctly rejects a second start for an already managed PID.
+        if (action === 'start_site' && site.status === 'running') {
+            const stopped = await sendCommand(item.device_id, 'stop_site', { site_id: site.site_id });
+            if (!stopped.ok || !stopped.data?.ok) {
+                notify(stopped.error || stopped.data?.message || (ru ? 'Не удалось остановить сайт перед перезапуском' : 'Could not stop application before restart'), 'error');
+                busySite = '';
+                return;
+            }
+        }
+
         const payload = action === 'start_site'
             ? { site_id: site.site_id, path: site.path, port: site.port, runtime: site.runtime }
             : { site_id: site.site_id };
@@ -86,10 +99,12 @@
         if (!result.ok || !result.data?.ok) {
             notify(result.error || result.data?.message || (ru ? 'Не удалось выполнить команду' : 'Could not run application command'), 'error');
         } else {
-            notify(action === 'start_site' ? (ru ? 'Сайт запущен' : 'Application started') : (ru ? 'Сайт остановлен' : 'Application stopped'), 'success');
-            await loadSites();
+            notify(action === 'start_site'
+                ? (site.status === 'running' ? (ru ? 'Сайт перезапущен' : 'Application restarted') : (ru ? 'Сайт запущен' : 'Application started'))
+                : (ru ? 'Сайт остановлен' : 'Application stopped'), 'success');
         }
         busySite = '';
+        await loadSites();
     }
 </script>
 
