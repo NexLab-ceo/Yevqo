@@ -331,6 +331,19 @@ func (c *Client) runSession(ctx context.Context) {
 	_ = ws.Close()
 	if c.ws == ws { c.ws = nil }
 	c.mu.Unlock()
+	c.forgetSession(ws)
+}
+
+// forgetSession drops result-replay references to a WebSocket after its session ends.
+func (c *Client) forgetSession(ws *websocket.Conn) {
+	if ws == nil { return }
+	c.commandMu.Lock()
+	defer c.commandMu.Unlock()
+	for _, execution := range c.commandResults {
+		if execution != nil && execution.waiters != nil {
+			delete(execution.waiters, ws)
+		}
+	}
 }
 
 // readPump читает сообщения от сервера.
