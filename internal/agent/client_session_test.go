@@ -72,3 +72,16 @@ func TestOldSessionReaderCannotCloseReplacementSocket(t *testing.T) {
 		t.Fatal("replacement websocket received an empty message")
 	}
 }
+
+func TestWaitReconnectStopsImmediatelyWhenContextIsCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	started := time.Now()
+	if waitReconnect(ctx) {
+		t.Fatal("reconnect wait continued after context cancellation")
+	}
+	if elapsed := time.Since(started); elapsed > 100*time.Millisecond {
+		t.Fatalf("reconnect cancellation took too long: %s", elapsed)
+	}
+}
