@@ -157,3 +157,57 @@ func TestEndedSessionIsRemovedFromInFlightCommandWaiters(t *testing.T) {
 		t.Fatal("active session did not receive result replay")
 	}
 }
+
+
+func TestHandleCommandRegistersExecutionBeforeWritingAck(t *testing.T) {
+	clientWS, serverWS := testWebSocketPair(t)
+	client := &Client{
+		handler: NewCommandHandler(&Config{DataRoot: t.TempDir()}),
+		commandResults: make(map[string]*commandExecution),
+	}
+
+	// Hold the write lock so handleCommand cannot emit ACK yet. The command
+	// must already be present in the deduplication table while ACK is blocked.
+	client.writeMu.Lock()
+	command := &shared.Command{Id: "register-before-ack", Action: "unknown_test_action"}
+	done := make(chan struct{})
+	go func() {
+		client.handleCommand(context.Background(), clientWS, command)
+		close(done)
+	}()
+
+	deadline := time.Now().Add(2 * time.Second)
+	for {
+		client.commandMu.Lock()
+		_, registered := client.commandResults[command.Id]
+		client.commandMu.Unlock()
+		if registered {
+			break
+		}
+		if time.Now().After(deadline) {
+			client.writeMu.Unlock()
+			t.Fatal("command was not registered before ACK could be written")
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	client.writeMu.Unlock()
+
+	_ = serverWS.SetReadDeadline(time.Now().Add(2 * time.Second))
+	_, message, err := serverWS.ReadMessage()
+	if err != nil {
+		t.Fatalf("read command ACK: %v", err)
+	}
+	var envelope shared.Envelope
+	if err := shared.Unmarshal(message, &envelope); err != nil {
+		t.Fatalf("decode command ACK: %v", err)
+	}
+	if envelope.Ack == nil || envelope.Ack.Id != command.Id {
+		t.Fatalf("unexpected first Agent response: %#v", envelope)
+	}
+
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("command handler did not finish")
+	}
+}
