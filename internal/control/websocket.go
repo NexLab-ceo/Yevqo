@@ -317,7 +317,7 @@ func (c *AgentConn) shutdown() {
 		c.pending = make(map[string]*pendingCommand)
 		c.pendingMu.Unlock()
 		for _, command := range pending {
-			select { case command.result <- &shared.Result{Ok:false,Message:"Agent disconnected"}: default: }
+			select { case command.result <- &shared.Result{Ok:false,Message:"Agent disconnected",ErrorCode:"agent_disconnected"}: default: }
 		}
 	})
 }
@@ -435,6 +435,9 @@ func (c *AgentConn) SendCommand(ctx context.Context, action string, payload inte
 	takeResult := func() (*shared.Result, bool) {
 		select {
 		case res := <-pending.result:
+			if res != nil && res.ErrorCode == "agent_disconnected" {
+				return nil, false
+			}
 			return res, true
 		default:
 			return nil, false
