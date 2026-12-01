@@ -120,3 +120,53 @@ func TestSendCommandReturnsBufferedResultWhenConnectionClosesDuringAckWait(t *te
 		t.Fatal("SendCommand did not return")
 	}
 }
+
+
+func TestSendCommandReturnsErrorWhenAgentDisconnectsAfterAck(t *testing.T) {
+	for attempt := 0; attempt < 64; attempt++ {
+		conn := &AgentConn{
+			send: make(chan []byte, 1),
+			pending: make(map[string]*pendingCommand),
+			done: make(chan struct{}),
+		}
+		type outcome struct {
+			result *shared.Result
+			err error
+		}
+		outcomeCh := make(chan outcome, 1)
+		go func() {
+			result, err := conn.SendCommand(context.Background(), "get_metrics", nil)
+			outcomeCh <- outcome{result: result, err: err}
+		}()
+
+		var command shared.Envelope
+		select {
+		case message := <-conn.send:
+			if err := shared.Unmarshal(message, &command); err != nil {
+				t.Fatalf("decode command: %v", err)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatal("command was not queued")
+		}
+		if command.Command == nil || command.Command.Id == "" {
+			t.Fatal("queued message did not contain a command ID")
+		}
+
+		// ACK confirms delivery, but the Agent disconnects before execution
+		// result arrives. The synthetic disconnect sentinel must become an error.
+		conn.handleAck(&shared.CommandAck{Id: command.Command.Id})
+		conn.shutdown()
+
+		select {
+		case got := <-outcomeCh:
+			if got.err == nil {
+				t.Fatalf("attempt %d: expected disconnect error, got result %#v", attempt, got.result)
+			}
+			if got.result != nil {
+				t.Fatalf("attempt %d: unexpected result on disconnect: %#v", attempt, got.result)
+			}
+		case <-time.After(2 * time.Second):
+			t.Fatalf("attempt %d: SendCommand did not return", attempt)
+		}
+	}
+}
