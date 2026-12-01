@@ -857,3 +857,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - These are lifecycle and delivery fixes based on code-path analysis; they are not yet proven against the original physical Termux failure. The current main-push CI must pass, followed by reconnect/command tests on Termux. No DEB build was started.
 
 - Added `TestOldSessionReaderCannotCloseReplacementSocket` using two real test WebSocket pairs. It closes the old server-side connection after installing a replacement and verifies the replacement still accepts an Agent event. The test is part of the ordinary Go CI suite.
+
+
+## 2026-12-01 — Preserve a completed Result during ACK-wait disconnect
+
+- Continued reviewing `AgentConn.SendCommand` and found a remaining race: the WebSocket could close in the same moment a final Result arrived while the Control Plane was still in its ACK-wait select. That branch previously returned a disconnect error without checking the buffered Result.
+- `SendCommand` now checks for an already-delivered Result in the send-queue, ACK-wait, disconnect and cancellation paths. A completed command result takes precedence over a generic transport error.
+- Added `TestSendCommandReturnsBufferedResultWhenConnectionClosesDuringAckWait` to cover a Result arriving immediately before connection shutdown.
+- CI is required to validate this change. No DEB packaging/build workflow was started; Termux end-to-end testing remains outstanding.
