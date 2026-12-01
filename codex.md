@@ -877,3 +877,12 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Agent now registers the command execution or replacement-session waiter first and only then writes ACK. Duplicate IDs remain protected from repeated execution.
 - Added TestHandleCommandRegistersExecutionBeforeWritingAck. It holds the Agent WebSocket write lock, invokes command handling, and verifies the command is already registered while ACK transmission is blocked; it then checks that ACK is the first response.
 - Automated CI verification is required. No DEB packaging workflow was started; physical Termux verification remains outstanding.
+
+
+## 2026-12-01 — Treat post-ACK disconnect sentinel as a transport error
+
+- The Control Plane command waiter already filters the synthetic `agent_disconnected` result when handling disconnect/cancellation/timeout branches.
+- Audit found the direct result branch after ACK did not apply that filter. If shutdown made both the result sentinel and connection-closed signal ready, select could return the synthetic transport sentinel as if it were a completed command result.
+- The direct result branch now converts `agent_disconnected` into the same transport error as the connection-closed branch.
+- Added `TestSendCommandReturnsErrorWhenAgentDisconnectsAfterAck`, exercising the ACK-then-disconnect ordering repeatedly.
+- CI verification is required; no DEB packaging workflow was started.
