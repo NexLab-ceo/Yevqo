@@ -886,3 +886,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - The direct result branch now converts `agent_disconnected` into the same transport error as the connection-closed branch.
 - Added `TestSendCommandReturnsErrorWhenAgentDisconnectsAfterAck`, exercising the ACK-then-disconnect ordering repeatedly.
 - CI verification is required; no DEB packaging workflow was started.
+
+
+## 2026-12-01 — Isolate Agent command-handler panics
+
+- Continued auditing the Agent command execution path. Each incoming command is handled in its own goroutine; an unhandled panic in a command handler would otherwise terminate the entire Agent process and abruptly drop its WebSocket session, potentially appearing as close code 1006 to the Control Plane.
+- Added a recovery boundary around command execution. A panic is logged with the command ID/action and converted into a failed Result with ErrorCode `agent_command_panic`; the Agent can continue processing later commands on the same session. A missing handler is also returned as a typed command error.
+- Added `TestCommandHandlerPanicReturnsResultWithoutCrashingSession`, which deliberately triggers a nil ProcessManager panic and verifies the Agent sends ACK followed by a failed Result instead of terminating the session.
+- Changes are on `main`; Go tests, Android ARM64 cross-compile and frontend CI must pass before this hardening is considered verified. No DEB packaging/build workflow was started. Physical Termux testing remains outstanding.
