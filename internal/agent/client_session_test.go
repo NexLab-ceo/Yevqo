@@ -269,27 +269,31 @@ func TestCommandHandlerPanicReturnsResultWithoutCrashingSession(t *testing.T) {
 		client.handleCommand(context.Background(), clientWS, nextCommand)
 		close(nextDone)
 	}()
-	_, message, err = serverWS.ReadMessage()
-	if err != nil {
-		t.Fatalf("read follow-up command ACK: %v", err)
+	// Command execution may emit system-log Events before its ACK or Result.
+	// Ignore unrelated events and wait for the two messages belonging to this ID.
+	gotAck, gotResult := false, false
+	deadline := time.Now().Add(2 * time.Second)
+	for !gotAck || !gotResult {
+		if err := serverWS.SetReadDeadline(deadline); err != nil {
+			t.Fatalf("set follow-up read deadline: %v", err)
+		}
+		_, message, err = serverWS.ReadMessage()
+		if err != nil {
+			t.Fatalf("read follow-up command response: %v", err)
+		}
+		var response shared.Envelope
+		if err := shared.Unmarshal(message, &response); err != nil {
+			t.Fatalf("decode follow-up command response: %v", err)
+		}
+		if response.Ack != nil && response.Ack.Id == nextCommand.Id {
+			gotAck = true
+		}
+		if response.Result != nil && response.Result.Id == nextCommand.Id {
+			gotResult = true
+		}
 	}
-	var nextAck shared.Envelope
-	if err := shared.Unmarshal(message, &nextAck); err != nil {
-		t.Fatalf("decode follow-up command ACK: %v", err)
-	}
-	if nextAck.Ack == nil || nextAck.Ack.Id != nextCommand.Id {
-		t.Fatalf("unexpected follow-up ACK: %#v", nextAck)
-	}
-	_, message, err = serverWS.ReadMessage()
-	if err != nil {
-		t.Fatalf("read follow-up command result: %v", err)
-	}
-	var nextResult shared.Envelope
-	if err := shared.Unmarshal(message, &nextResult); err != nil {
-		t.Fatalf("decode follow-up command result: %v", err)
-	}
-	if nextResult.Result == nil || nextResult.Result.Id != nextCommand.Id {
-		t.Fatalf("unexpected follow-up result: %#v", nextResult)
+	if !gotAck || !gotResult {
+		t.Fatalf("follow-up command did not receive ACK and RESULT: ack=%v result=%v", gotAck, gotResult)
 	}
 	select {
 	case <-nextDone:
