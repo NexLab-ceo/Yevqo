@@ -846,3 +846,12 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - `writePump` now selects on the session `done` channel as well as the heartbeat ticker and exits immediately when the session ends.
 - This fixes a goroutine/ticker lifecycle leak. It does not by itself establish the cause of the original command-triggered WebSocket close; CI and physical Termux testing remain required.
 - No DEB build was started.
+
+
+## 2026-12-01 — Bind WebSocket work to the owning session
+
+- Continued the disconnect/reconnect audit and found a cross-session socket ownership hazard in the Agent: an old `readPump` dereferenced the mutable `Client.ws` field during deferred cleanup. If a replacement connection was installed before that defer ran, the old reader could close the new WebSocket. Command ACK/RESULT writes and metrics writes also resolved the mutable current socket rather than the socket that delivered the command.
+- Agent `runSession` now captures its WebSocket once and passes that exact connection to its reader, heartbeat writer, command ACK/RESULT path and metrics pump. Session cleanup closes only its captured socket and clears `Client.ws` only if it still points to that socket. Context cancellation now stops the session promptly.
+- Repeated command IDs received on a replacement session now wait for the original in-flight execution and replay its cached result over the replacement socket, instead of ACKing and silently returning without a RESULT.
+- The Control Plane WebSocket writer now listens to the connection's `done` channel and exits immediately when its reader shuts the session down, rather than waiting for the next 30-second ping tick.
+- These are lifecycle and delivery fixes based on code-path analysis; they are not yet proven against the original physical Termux failure. The current main-push CI must pass, followed by reconnect/command tests on Termux. No DEB build was started.
