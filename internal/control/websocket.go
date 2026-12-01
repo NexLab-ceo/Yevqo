@@ -482,7 +482,11 @@ func (c *AgentConn) SendCommand(ctx context.Context, action string, payload inte
 	timer := time.NewTimer(commandTimeout)
 	defer timer.Stop()
 	select {
-	case res := <-pending.result: return res, nil
+	case res := <-pending.result:
+		if res != nil && res.ErrorCode == "agent_disconnected" {
+			return nil, fmt.Errorf("agent disconnected after acknowledging command")
+		}
+		return res, nil
 	case <-c.done:
 		if res, ok := takeResult(); ok { return res, nil }
 		return nil, fmt.Errorf("agent disconnected after acknowledging command")
