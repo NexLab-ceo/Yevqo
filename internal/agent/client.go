@@ -447,7 +447,7 @@ func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *sha
 	execution.result = result
 	close(execution.done)
 	c.commandMu.Unlock()
-	c.sendCommandResult(result)
+	c.sendCommandResult(ws, result)
 
 	ok := result.Ok
 	log.Printf("command %s done: ok=%v", cmd.Id, ok)
