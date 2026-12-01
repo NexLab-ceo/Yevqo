@@ -199,7 +199,6 @@ Before finishing every task:
 
 - 2026-11-21 — Improved GitHub App installation verification diagnostics: backend now maps GitHub HTTP 401/403/404/429, App/installation mismatch, PEM parsing and network failures to actionable messages without exposing provider response bodies or credentials. Added unit coverage for safe error mapping. Automated tests and CI are pending; no production service or database was changed.- 2026-11-21 — Fixed the Debian all-in-one package Control Plane UI refresh: `packaging/setup-control.sh` now reads frontend assets from `$PREFIX/share/yevqo/public`, validates the packaged `index.html`, and copies the current bundle into the configured `$DATA_ROOT/public` served by Control Plane. Deliberately does not copy packaged migrations during setup, because server startup can auto-apply pending migrations to the existing database. Shell/CI verification is pending; no production device, database, or deployment was changed.
 
-
 - 2026-11-20 — Began Control Panel product-spec implementation on `main`: consolidated global navigation to Overview, Projects, Deployments, Logs, Devices and Settings; restored the canonical dark-green Yevqo design tokens and shell styling. Existing routes and APIs are preserved. Visual/build verification pending; global search, complete EN/RU coverage and official GitHub App installation callback remain open. The dedicated `/overview` route now reads real projects/devices/sites; active deployment count is explicitly unavailable until the API exposes active jobs.
 
 - 2026-11-20 — Unified registration and password-change validation: passwords must be 12–72 bytes, cannot have leading/trailing whitespace, and are validated consistently before bcrypt hashing. Updated registration UI and added boundary/UTF-8 tests. Existing accounts and stored hashes are untouched; CI verification is pending.
@@ -397,8 +396,7 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - The old `/integrations` page now redirects to the official GitHub App page.
 
 **Remaining product work (not represented as complete):** configure the real GitHub App permissions (`Contents: Read`, `Pull requests: Read`, `Checks: Read`, optional `Administration: Write`) and set `YEVQO_PUBLIC_URL` to the Cloudflare Tunnel HTTPS origin; then verify installation, webhook delivery, private repository clone/build and cancel/redeploy/rollback on a real Android Agent. Physical mobile visual QA, fully translated legacy sub-pages and project/device relationship discovery API remain open. Additive migrations `024` and `025` have not been applied to the existing or production database; no production deployment was performed.
-- Follow-up refinements: added timezone-aware date formatting using the saved IANA timezone/date format (with embedded tzdata for Android), initial unread-notification loading in the global header, category-grouped search results, notification priority labels, richer log filters (type, level, device, project and time range), and optional device attachment during project creation.
-- CI verification: the `10d3ab1f` revision completed both the full Yevqo build and Pull Request checks successfully, including Go tests, Android ARM64 cross-compilation and frontend build. Later additive refinements are being checked by newer runs; verify the newest `main` run before release.
+- Follow-up refinements: added timezone-aware date formatting using the saved IANA timezone/date format (with embedded tzdata for Android), initial unread-notification loading in the global header, category-grouped search results, notification priority labels, richer log filters (type, level, device, project and time range), and optional device attachment during project creation.- CI verification: the `10d3ab1f` revision completed both the full Yevqo build and Pull Request checks successfully, including Go tests, Android ARM64 cross-compilation and frontend build. Later additive refinements are being checked by newer runs; verify the newest `main` run before release.
 
 
 - 2026-11-21 — Standardized the Control Plane's shared-storage root to `/sdcard/yevqo`. Debian setup and source installation safely move the legacy `/sdcard/veltrix-control` directory only when the destination is absent or empty, refuse ambiguous dual-populated roots, and keep legacy environment-variable overrides working. The service runner and updater use the new path; Control Plane startup now honors the explicit data-root flag and remaps the legacy static directory. Go/shell/CI verification pending; no device data or live database was accessed.
@@ -599,7 +597,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 - 2026-11-28 — Hardened Cloudflare Tunnel startup diagnostics on `main`. Agent readiness now evaluates only log bytes appended by the current `cloudflared` process, preventing stale `registered tunnel connection` messages from previous attempts from being mistaken for success. Startup wait increased from 20 to 30 seconds; timeout and early-exit errors now include a bounded, credential-redacted tail of the current attempt's output, and explicitly report when cloudflared emitted no new output. This improves diagnosis of DNS/network/TLS/auth failures without changing OAuth, Cloudflare account settings, ingress, DNS, or existing Tunnel resources. Go tests, Android ARM64 build, CI and physical Termux verification are pending; no device, Cloudflare account, production service or Tunnel was changed.
 
-
 - 2026-11-28 — Added a dedicated Admin → Subscriptions tab on `main`. It centralizes the current Free/Pro/Advanced prices and implemented/planned entitlements, lists users with direct links to their existing per-user plan assignment page, and explicitly states that checkout, recurring billing, invoices, cancellation and automatic activation are not implemented. This is a visibility/administration entry point only: plan prices and limits are not yet editable, and no new entitlement enforcement or billing behavior was introduced. Frontend build and CI verification are pending; no production deployment or account plan was changed.
 
 
@@ -797,8 +794,7 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 ## 2026-11-30 — Fix CI compile failure in Agent DNS client
 
-- The latest `ci.yml` run failed during `go test ./...` because `internal/agent/client.go` imported `net` without using it; the DNS dialer implementation lives in the dedicated resolver file and does not require that import in the WebSocket client.
-- Removed the unused import on `main`. This is a compile-only cleanup; no DNS behavior or runtime configuration changed.
+- The latest `ci.yml` run failed during `go test ./...` because `internal/agent/client.go` imported `net` without using it; the DNS dialer implementation lives in the dedicated resolver file and does not require that import in the WebSocket client.- Removed the unused import on `main`. This is a compile-only cleanup; no DNS behavior or runtime configuration changed.
 - The latest failed run was `46415374225` (`Test Go packages`); subsequent push CI is required to confirm the fix. No package build was triggered.
 
 
@@ -879,3 +875,5 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Replaced per-duplicate goroutines with a session-keyed waiter set on the in-flight command record. Repeated deliveries from the original socket do not register extra waiters, and repeated deliveries from one replacement socket are coalesced to one replay. Once execution completes, the result is replayed to each distinct waiting session; later duplicates receive the cached result immediately.
 - Added a regression test covering same-session retry coalescing, replacement-session replay registration, and cached-result replay.
 - Commits: `9b80a5a` (Agent implementation) and `f9f209a` (regression test). CI verification is pending. No DEB packaging/build workflow was started; physical Termux verification remains outstanding.
+
+- CI follow-up: run `46605129646` caught a missing `internal/shared` import in the new Agent session replay test (the production code compiled). Added the missing test import in commit `971f3f6`; fresh CI is pending.
