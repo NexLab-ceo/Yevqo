@@ -12,6 +12,7 @@ type Envelope struct {
 	AuthReq  *AuthRequest
 	AuthResp *AuthResponse
 	Command  *Command
+	Ack      *CommandAck
 	Result   *Result
 	Event    *Event
 }
@@ -46,6 +47,10 @@ type Command struct {
 	Action  string
 	Payload []byte
 	TraceID string `json:"trace_id,omitempty"`
+}
+
+type CommandAck struct {
+	Id string `json:"id"`
 }
 
 type InstallDatabaseServer struct {
@@ -550,6 +555,8 @@ func (e *Envelope) GetType() string {
 		return "auth_resp"
 	case e.Command != nil:
 		return "command"
+	case e.Ack != nil:
+		return "ack"
 	case e.Result != nil:
 		return "result"
 	case e.Event != nil:
