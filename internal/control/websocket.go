@@ -454,6 +454,18 @@ func (c *AgentConn) SendCommand(ctx context.Context, action string, payload inte
 			return nil, ctx.Err()
 		}
 	}
+	// A Result can race with socket teardown or request cancellation. Prefer an
+	// already-delivered result over a generic disconnect/cancellation error so
+	// callers do not mistake a completed deploy for an unknown outcome.
+	takeResult := func() (*shared.Result, bool) {
+		select {
+		case res := <-pending.result:
+			return res, true
+		default:
+			return nil, false
+		}
+	}
+	if res, ok := takeResult(); ok { return res, nil }
 	if !acknowledged { select { case <-pending.ack: acknowledged = true; default: } }
 	if !acknowledged { return nil, fmt.Errorf("command delivery failed: no Agent acknowledgement after %d attempts", wsSendAttempts) }
 
@@ -461,9 +473,15 @@ func (c *AgentConn) SendCommand(ctx context.Context, action string, payload inte
 	defer timer.Stop()
 	select {
 	case res := <-pending.result: return res, nil
-	case <-c.done: return nil, fmt.Errorf("agent disconnected after acknowledging command")
-	case <-ctx.Done(): return nil, ctx.Err()
-	case <-timer.C: return nil, fmt.Errorf("command execution timeout: %s (Agent acknowledged delivery)", action)
+	case <-c.done:
+		if res, ok := takeResult(); ok { return res, nil }
+		return nil, fmt.Errorf("agent disconnected after acknowledging command")
+	case <-ctx.Done():
+		if res, ok := takeResult(); ok { return res, nil }
+		return nil, ctx.Err()
+	case <-timer.C:
+		if res, ok := takeResult(); ok { return res, nil }
+		return nil, fmt.Errorf("command execution timeout: %s (Agent acknowledged delivery)", action)
 	}
 }
 
