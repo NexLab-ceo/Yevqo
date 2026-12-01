@@ -52,6 +52,8 @@ const (
 type commandExecution struct {
 	done chan struct{}
 	result *shared.Result
+	origin *websocket.Conn
+	waiters map[*websocket.Conn]struct{}
 }
 
 type Client struct {
@@ -404,35 +406,33 @@ func (c *Client) sendCommandResult(ws *websocket.Conn, result *shared.Result) {
 	}
 }
 
-func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *shared.Command) {
-	if cmd == nil || cmd.Id == "" { return }
-	if err := c.sendEnvelope(ws, &shared.Envelope{Ack:&shared.CommandAck{Id:cmd.Id}}); err != nil {
-		log.Printf("write command ack id=%s: %v", cmd.Id, err)
+func (c *Client) beginCommand(id string, ws *websocket.Conn) (*commandExecution, bool, *shared.Result) {
+	c.commandMu.Lock()
+	defer c.commandMu.Unlock()
+
+	if existing := c.commandResults[id]; existing != nil {
+		select {
+		case <-existing.done:
+			return existing, false, existing.result
+		default:
+			if ws != nil && ws != existing.origin {
+				existing.waiters[ws] = struct{}{}
+			}
+			return existing, false, nil
+		}
 	}
 
-	c.commandMu.Lock()
-	if existing := c.commandResults[cmd.Id]; existing != nil {
-		done := existing.done
-		c.commandMu.Unlock()
-		// A repeated command ID can arrive on a replacement WebSocket while
-		// the original execution is still running. Replay its result on this
-		// session as soon as the original execution completes.
-		go func() {
-			<-done
-			c.commandMu.Lock()
-			result := existing.result
-			c.commandMu.Unlock()
-			if result != nil { c.sendCommandResult(ws, result) }
-		}()
-		return
+	execution := &commandExecution{
+		done: make(chan struct{}),
+		origin: ws,
+		waiters: make(map[*websocket.Conn]struct{}),
 	}
-	execution := &commandExecution{done:make(chan struct{})}
-	c.commandResults[cmd.Id] = execution
-	c.commandOrder = append(c.commandOrder, cmd.Id)
+	c.commandResults[id] = execution
+	c.commandOrder = append(c.commandOrder, id)
 	for len(c.commandOrder) > 256 {
 		removed := false
-		for i, id := range c.commandOrder {
-			old := c.commandResults[id]
+		for i, oldID := range c.commandOrder {
+			old := c.commandResults[oldID]
 			if old == nil {
 				c.commandOrder = append(c.commandOrder[:i], c.commandOrder[i+1:]...)
 				removed = true
@@ -440,7 +440,7 @@ func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *sha
 			}
 			select {
 			case <-old.done:
-				delete(c.commandResults, id)
+				delete(c.commandResults, oldID)
 				c.commandOrder = append(c.commandOrder[:i], c.commandOrder[i+1:]...)
 				removed = true
 			default:
@@ -449,16 +449,39 @@ func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *sha
 		}
 		if !removed { break }
 	}
-	c.commandMu.Unlock()
+	return execution, true, nil
+}
+
+func (c *Client) completeCommand(execution *commandExecution, result *shared.Result) map[*websocket.Conn]struct{} {
+	c.commandMu.Lock()
+	defer c.commandMu.Unlock()
+	execution.result = result
+	close(execution.done)
+	waiters := execution.waiters
+	execution.waiters = nil
+	return waiters
+}
+
+func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *shared.Command) {
+	if cmd == nil || cmd.Id == "" { return }
+	if err := c.sendEnvelope(ws, &shared.Envelope{Ack:&shared.CommandAck{Id:cmd.Id}}); err != nil {
+		log.Printf("write command ack id=%s: %v", cmd.Id, err)
+	}
+
+	execution, shouldExecute, cachedResult := c.beginCommand(cmd.Id, ws)
+	if !shouldExecute {
+		if cachedResult != nil { c.sendCommandResult(ws, cachedResult) }
+		return
+	}
 
 	result := c.handler.HandleCommand(cmd)
 	if result == nil { result = &shared.Result{Ok:false, Message:"Agent returned an empty command result"} }
 	result.Id = cmd.Id
-	c.commandMu.Lock()
-	execution.result = result
-	close(execution.done)
-	c.commandMu.Unlock()
+	waiters := c.completeCommand(execution, result)
 	c.sendCommandResult(ws, result)
+	for waiter := range waiters {
+		c.sendCommandResult(waiter, result)
+	}
 
 	ok := result.Ok
 	log.Printf("command %s done: ok=%v", cmd.Id, ok)
