@@ -33,7 +33,7 @@ func TestAgentConnShutdownFailsPendingCommands(t *testing.T) {
 	}
 	select {
 	case result := <-resultCh:
-		if result.Ok || result.Message != "Agent disconnected" { t.Fatalf("unexpected pending result: %#v",result) }
+		if result.Ok || result.Message != "Agent disconnected" || result.ErrorCode != "agent_disconnected" { t.Fatalf("unexpected pending result: %#v",result) }
 	default:
 		t.Fatal("shutdown did not release pending command")
 	}
