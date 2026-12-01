@@ -312,7 +312,7 @@ func (c *AgentConn) shutdown() {
 		if c.done != nil { close(c.done) }
 		c.pendingMu.Lock()
 		pending := c.pending
-		c.pending = make(map[string]chan *shared.Result)
+		c.pending = make(map[string]*pendingCommand)
 		c.pendingMu.Unlock()
 		for _, command := range pending {
 			select { case command.result <- &shared.Result{Ok:false,Message:"Agent disconnected"}: default: }
