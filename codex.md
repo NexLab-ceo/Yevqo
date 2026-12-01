@@ -197,8 +197,7 @@ Before finishing every task:
 - 2026-11-21 — Added periodic Termux package updates for both Yevqo editions, public VELTRIX Dock release lookup, SHA-256 and Debian metadata validation, non-interactive package installation, and service restarts. The build workflow now publishes both packages plus checksums to `NexLab-ceo/veltrix-dock` for version tags. CI, cross-repository token permissions, first published release and physical Android validation remain pending; no device or production database was changed.
 
 
-- 2026-11-21 — Improved GitHub App installation verification diagnostics: backend now maps GitHub HTTP 401/403/404/429, App/installation mismatch, PEM parsing and network failures to actionable messages without exposing provider response bodies or credentials. Added unit coverage for safe error mapping. Automated tests and CI are pending; no production service or database was changed.
-- 2026-11-21 — Fixed the Debian all-in-one package Control Plane UI refresh: `packaging/setup-control.sh` now reads frontend assets from `$PREFIX/share/yevqo/public`, validates the packaged `index.html`, and copies the current bundle into the configured `$DATA_ROOT/public` served by Control Plane. Deliberately does not copy packaged migrations during setup, because server startup can auto-apply pending migrations to the existing database. Shell/CI verification is pending; no production device, database, or deployment was changed.
+- 2026-11-21 — Improved GitHub App installation verification diagnostics: backend now maps GitHub HTTP 401/403/404/429, App/installation mismatch, PEM parsing and network failures to actionable messages without exposing provider response bodies or credentials. Added unit coverage for safe error mapping. Automated tests and CI are pending; no production service or database was changed.- 2026-11-21 — Fixed the Debian all-in-one package Control Plane UI refresh: `packaging/setup-control.sh` now reads frontend assets from `$PREFIX/share/yevqo/public`, validates the packaged `index.html`, and copies the current bundle into the configured `$DATA_ROOT/public` served by Control Plane. Deliberately does not copy packaged migrations during setup, because server startup can auto-apply pending migrations to the existing database. Shell/CI verification is pending; no production device, database, or deployment was changed.
 
 
 - 2026-11-20 — Began Control Panel product-spec implementation on `main`: consolidated global navigation to Overview, Projects, Deployments, Logs, Devices and Settings; restored the canonical dark-green Yevqo design tokens and shell styling. Existing routes and APIs are preserved. Visual/build verification pending; global search, complete EN/RU coverage and official GitHub App installation callback remain open. The dedicated `/overview` route now reads real projects/devices/sites; active deployment count is explicitly unavailable until the API exposes active jobs.
@@ -398,7 +397,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - The old `/integrations` page now redirects to the official GitHub App page.
 
 **Remaining product work (not represented as complete):** configure the real GitHub App permissions (`Contents: Read`, `Pull requests: Read`, `Checks: Read`, optional `Administration: Write`) and set `YEVQO_PUBLIC_URL` to the Cloudflare Tunnel HTTPS origin; then verify installation, webhook delivery, private repository clone/build and cancel/redeploy/rollback on a real Android Agent. Physical mobile visual QA, fully translated legacy sub-pages and project/device relationship discovery API remain open. Additive migrations `024` and `025` have not been applied to the existing or production database; no production deployment was performed.
-
 - Follow-up refinements: added timezone-aware date formatting using the saved IANA timezone/date format (with embedded tzdata for Android), initial unread-notification loading in the global header, category-grouped search results, notification priority labels, richer log filters (type, level, device, project and time range), and optional device attachment during project creation.
 - CI verification: the `10d3ab1f` revision completed both the full Yevqo build and Pull Request checks successfully, including Go tests, Android ARM64 cross-compilation and frontend build. Later additive refinements are being checked by newer runs; verify the newest `main` run before release.
 
@@ -596,7 +594,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - 2026-11-28 — Corrected Cloudflare OAuth setup instructions after tracing the `missing_refresh_token` callback path. The admin help previously told the operator to select only `Authorization Code`, which does not enable refresh-token issuance. It now explicitly requires `authorization_code` + `refresh_token`, `response_type=code`, a server-side client secret with matching `client_secret_post`/`client_secret_basic`, and explains the separate irreversible Public visibility setting for authorizations by users outside the parent Cloudflare account. The implementation continues to avoid manually requesting `offline_access`, which Cloudflare derives from the configured grants/response type. No Cloudflare account settings were changed; the actual OAuth client configuration must still be checked in the Cloudflare dashboard and retested.
-
 
 - 2026-11-28 — Corrected the Cloudflare OAuth authorization request after the operator still received `missing_refresh_token` despite enabling the documented client grants. The Authorization Code request now explicitly asks for the OAuth `offline_access` protocol scope (in addition to the required Cloudflare API scopes), which is necessary to request long-lived authorization/refresh credentials; Cloudflare automatically enables that protocol scope for the client when `authorization_code` + `refresh_token` grants and `code` response type are configured. The token response parser now retains only non-secret `scope` and `token_type` diagnostics, and a missing-refresh-token failure records whether an access token was present, expiry, token type and granted scope without recording either token. CI and live Cloudflare/Termux verification are pending; no Cloudflare account settings or production services were changed.
 
@@ -798,7 +795,6 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Added an Agent-specific `net.Resolver` that reads nameservers from `$PREFIX/etc/resolv.conf` first and `/etc/resolv.conf` as fallback. The WebSocket dialer now uses this resolver for its TCP/TLS connection while preserving normal system fallback if no nameserver is configured.
 - Added parser regression tests. Go tests and a physical Termux reconnect test have not yet been run. No DEB build was launched.
 
-
 ## 2026-11-30 — Fix CI compile failure in Agent DNS client
 
 - The latest `ci.yml` run failed during `go test ./...` because `internal/agent/client.go` imported `net` without using it; the DNS dialer implementation lives in the dedicated resolver file and does not require that import in the WebSocket client.
@@ -875,3 +871,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Replaced fixed `time.Sleep(ReconnectDelay)` waits in both connection-failure and post-session reconnect paths with a context-aware timer. Stopping the Agent no longer waits for the full reconnect delay before `Run` returns.
 - Added `TestWaitReconnectStopsImmediatelyWhenContextIsCancelled` for the cancellation path.
 - This is a shutdown responsiveness improvement, not a claimed fix for the original command-triggered WebSocket disconnect. CI verification is pending; no DEB packaging/build workflow was started. Termux end-to-end testing remains required.
+
+## 2026-12-01 — Coalesce duplicate command result replay by WebSocket session
+
+- Continued the Agent command-delivery audit after the reconnect lifecycle CI runs completed successfully.
+- Found that every repeated in-flight command ID spawned a separate goroutine waiting for the same execution to finish. Repeated deliveries on one socket could therefore accumulate redundant waiters and result writes; reconnect retries could also create multiple replay goroutines for the same replacement session.
+- Replaced per-duplicate goroutines with a session-keyed waiter set on the in-flight command record. Repeated deliveries from the original socket do not register extra waiters, and repeated deliveries from one replacement socket are coalesced to one replay. Once execution completes, the result is replayed to each distinct waiting session; later duplicates receive the cached result immediately.
+- Added a regression test covering same-session retry coalescing, replacement-session replay registration, and cached-result replay.
+- Commits: `9b80a5a` (Agent implementation) and `f9f209a` (regression test). CI verification is pending. No DEB packaging/build workflow was started; physical Termux verification remains outstanding.
