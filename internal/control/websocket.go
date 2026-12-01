@@ -432,14 +432,27 @@ func (c *AgentConn) SendCommand(ctx context.Context, action string, payload inte
 		c.pendingMu.Unlock()
 	}()
 
+	takeResult := func() (*shared.Result, bool) {
+		select {
+		case res := <-pending.result:
+			return res, true
+		default:
+			return nil, false
+		}
+}
+
 	acknowledged := false
 	for attempt := 1; attempt <= wsSendAttempts; attempt++ {
 		select { case <-pending.ack: acknowledged = true; default: }
 		if acknowledged { break }
 		select {
 		case c.send <- msg:
-		case <-c.done: return nil, fmt.Errorf("agent disconnected before command delivery")
-		case <-ctx.Done(): return nil, ctx.Err()
+		case <-c.done:
+			if res, ok := takeResult(); ok { return res, nil }
+			return nil, fmt.Errorf("agent disconnected before command delivery")
+		case <-ctx.Done():
+			if res, ok := takeResult(); ok { return res, nil }
+			return nil, ctx.Err()
 		case <-time.After(wsWriteWait): return nil, fmt.Errorf("command send queue timeout")
 		}
 		timer := time.NewTimer(wsAckTimeout)
@@ -450,23 +463,15 @@ func (c *AgentConn) SendCommand(ctx context.Context, action string, payload inte
 		case <-timer.C:
 		case <-c.done:
 			if !timer.Stop() { select { case <-timer.C: default: } }
+			if res, ok := takeResult(); ok { return res, nil }
 			return nil, fmt.Errorf("agent disconnected while waiting for acknowledgement")
 		case <-ctx.Done():
 			if !timer.Stop() { select { case <-timer.C: default: } }
+			if res, ok := takeResult(); ok { return res, nil }
 			return nil, ctx.Err()
 		}
 	}
-	// A Result can race with socket teardown or request cancellation. Prefer an
-	// already-delivered result over a generic disconnect/cancellation error so
-	// callers do not mistake a completed deploy for an unknown outcome.
-	takeResult := func() (*shared.Result, bool) {
-		select {
-		case res := <-pending.result:
-			return res, true
-		default:
-			return nil, false
-		}
-	}
+	// Prefer an already-delivered Result over a generic disconnect/cancellation error.
 	if res, ok := takeResult(); ok { return res, nil }
 	if !acknowledged { select { case <-pending.ack: acknowledged = true; default: } }
 	if !acknowledged { return nil, fmt.Errorf("command delivery failed: no Agent acknowledgement after %d attempts", wsSendAttempts) }
