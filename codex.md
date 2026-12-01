@@ -867,3 +867,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - CI is required to validate this change. No DEB packaging/build workflow was started; Termux end-to-end testing remains outstanding.
 
 - Follow-up hardening: shutdown's synthetic pending-command wake-up now carries `ErrorCode: agent_disconnected`. `SendCommand` does not mistake that transport signal for an actual Agent execution Result; a real buffered Result still wins the race. The shutdown unit test asserts the explicit sentinel.
+
+
+## 2026-12-01 — Make Agent reconnect backoff cancellable
+
+- Continued the Agent lifecycle audit after confirming the preceding CI run completed successfully.
+- Replaced fixed `time.Sleep(ReconnectDelay)` waits in both connection-failure and post-session reconnect paths with a context-aware timer. Stopping the Agent no longer waits for the full reconnect delay before `Run` returns.
+- Added `TestWaitReconnectStopsImmediatelyWhenContextIsCancelled` for the cancellation path.
+- This is a shutdown responsiveness improvement, not a claimed fix for the original command-triggered WebSocket disconnect. CI verification is pending; no DEB packaging/build workflow was started. Termux end-to-end testing remains required.
