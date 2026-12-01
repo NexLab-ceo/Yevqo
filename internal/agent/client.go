@@ -136,7 +136,7 @@ func (c *Client) Run(ctx context.Context) error {
 
 		if err := c.connect(ctx); err != nil {
 			log.Printf("connection failed: %v (retry in %s)", err, ReconnectDelay)
-			time.Sleep(ReconnectDelay)
+			if !waitReconnect(ctx) { return ctx.Err() }
 			continue
 		}
 
@@ -151,7 +151,18 @@ func (c *Client) Run(ctx context.Context) error {
 
 		log.Printf("connection lost, reconnecting in %s...", ReconnectDelay)
 		c.queueSystemLog("warn", "connection", "Agent connection was lost", map[string]interface{}{"retry_after_seconds": int(ReconnectDelay.Seconds())})
-		time.Sleep(ReconnectDelay)
+		if !waitReconnect(ctx) { return ctx.Err() }
+	}
+}
+
+func waitReconnect(ctx context.Context) bool {
+	timer := time.NewTimer(ReconnectDelay)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
 	}
 }
 
