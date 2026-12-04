@@ -476,7 +476,7 @@ func TestRunTermuxPackageCommandFallsBackThroughBashAfterShellExit126(t *testing
 	attempts:=0
 	output,err:=runTermuxPackageCommandUsing(context.Background(),pkg,[]string{"install","cloudflared","-y"},bash,func(candidate *exec.Cmd)([]byte,error){
 		attempts++
-		if attempts==1{return nil,exec.Command("sh","-c","echo Permission denied >&2; exit 126").CombinedOutput()}
+		if attempts==1{permissionOutput,permissionErr:=exec.Command("sh","-c","echo Permission denied >&2; exit 126").CombinedOutput();return permissionOutput,permissionErr}
 		return candidate.CombinedOutput()
 	})
 	if err!=nil{t.Fatalf("expected Bash fallback after shell exit 126: %v",err)}
