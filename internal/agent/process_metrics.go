@@ -102,16 +102,36 @@ func readLinuxProcessGroupCounters(processGroup int) (linuxProcessCounters, erro
 	return readLinuxProcessGroupCountersAt("/proc", processGroup)
 }
 
-func readLinuxProcessCounters(pid int) (linuxProcessCounters, error) {
+func readLinuxProcessCountersAt(procRoot string, pid int) (linuxProcessCounters, error) {
 	if pid < 1 {
 		return linuxProcessCounters{}, fmt.Errorf("invalid process id")
 	}
-	data, err := os.ReadFile(fmt.Sprintf("/proc/%d/stat", pid))
+	data, err := os.ReadFile(filepath.Join(procRoot, strconv.Itoa(pid), "stat"))
 	if err != nil {
 		return linuxProcessCounters{}, err
 	}
 	_, _, counters, err := parseLinuxProcessStat(string(data))
 	return counters, err
+}
+
+func readLinuxProcessCounters(pid int) (linuxProcessCounters, error) {
+	return readLinuxProcessCountersAt("/proc", pid)
+}
+
+// readSiteProcessCounters prefers the full process group so child workers are
+// included. Some Android kernels restrict /proc enumeration while still
+// allowing the Agent to inspect its own child process; fall back to the verified
+// leader PID in that case instead of making the entire metrics endpoint fail.
+func readSiteProcessCounters(procRoot string, pid, processGroup int) (linuxProcessCounters, error) {
+	group, groupErr := readLinuxProcessGroupCountersAt(procRoot, processGroup)
+	if groupErr == nil {
+		return group, nil
+	}
+	leader, leaderErr := readLinuxProcessCountersAt(procRoot, pid)
+	if leaderErr != nil {
+		return linuxProcessCounters{}, fmt.Errorf("process-group metrics unavailable (%v); leader-process metrics unavailable: %w", groupErr, leaderErr)
+	}
+	return leader, nil
 }
 
 func readLinuxTotalCPUTicks() (uint64, error) {
@@ -156,15 +176,15 @@ func (m *ProcessManager) GetSiteMetrics(siteID string) (*shared.SiteMetricsResul
 		// Older records always used the leader PID as their process-group ID.
 		group = record.PID
 	}
-	first, err := readLinuxProcessGroupCounters(group)
+	first, err := readSiteProcessCounters("/proc", record.PID, group)
 	if err != nil {
-		return nil, fmt.Errorf("read site process-group metrics: %w", err)
+		return nil, fmt.Errorf("read site process metrics: %w", err)
 	}
 	totalFirst, totalErr := readLinuxTotalCPUTicks()
 	time.Sleep(200 * time.Millisecond)
-	second, err := readLinuxProcessGroupCounters(group)
+	second, err := readSiteProcessCounters("/proc", record.PID, group)
 	if err != nil {
-		return nil, fmt.Errorf("site process group exited while collecting metrics: %w", err)
+		return nil, fmt.Errorf("site process exited while collecting metrics: %w", err)
 	}
 	totalSecond, totalErr2 := readLinuxTotalCPUTicks()
 	cpu := 0.0
