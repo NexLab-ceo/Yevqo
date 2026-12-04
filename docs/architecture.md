@@ -12,7 +12,7 @@ The current Control Plane is **not highly available**. It has one local database
 
 Yevqo's planned scale-out architecture is a cluster of owner-operated Android/Termux Control Plane nodes that presents one logical panel and one consistent platform state. The first target topology is three phones: an initial Redmi 9 bootstrap node and two additional voting replicas.
 
-This target is **not implemented in the current release**. It requires quorum-backed leader election, a durable replicated command log, stale-leader fencing, authenticated membership, replicated metadata/read models, idempotent task leases and a tested recovery/upgrade protocol. The existing local MariaDB database must not be copied between phones or treated as multi-master. See [Multi-Control Plane Cluster](multi-control-plane-cluster.md) for invariants, failure behavior, data boundaries, rollout phases and acceptance tests.
+This target is **not implemented in the current release**. The first isolated building block now exists: `internal/cluster` persists a stable Ed25519 node identity with private file permissions and supports signed-message verification. This does not yet authenticate peers or create cluster membership. The full target still requires quorum-backed leader election, a durable replicated command log, stale-leader fencing, authenticated membership, replicated metadata/read models, idempotent task leases and a tested recovery/upgrade protocol. The existing local MariaDB database must not be copied between phones or treated as multi-master. See [Multi-Control Plane Cluster](multi-control-plane-cluster.md) for invariants, failure behavior, data boundaries, rollout phases and acceptance tests.
 
 ## Trust boundaries and workload ownership
 
