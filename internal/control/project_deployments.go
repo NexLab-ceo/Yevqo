@@ -190,9 +190,11 @@ func (s *Server) runTrackedProjectDeployment(runID,ownerID,actorID,deviceID int6
 	if err!=nil||result==nil||!result.Ok{
 		status="failed";message="Deployment failed"
 		if err!=nil{message=err.Error()}else if result!=nil&&result.Message!=""{message=result.Message}
+	}else if confirmed,confirmErr:=validateDeploymentConfirmation(result,action.GitCommit,action.Port);confirmErr!=nil{
+		status="failed";message=confirmErr.Error()
 	}else{
-		_ = shared.Unmarshal(result.Payload,&started)
-		if started.CommitHash!=""{_,_=s.db.conn.ExecContext(context.Background(),`UPDATE sites SET deployed_commit=?,deployed_at=UTC_TIMESTAMP() WHERE device_id=? AND site_id=?`,started.CommitHash,deviceID,action.SiteId)}
+		started=confirmed
+		_,_=s.db.conn.ExecContext(context.Background(),`UPDATE sites SET deployed_commit=?,deployed_at=UTC_TIMESTAMP() WHERE device_id=? AND site_id=?`,started.CommitHash,deviceID,action.SiteId)
 	}
 	if len(message)>1000{message=message[:1000]}
 	_,_=s.db.conn.ExecContext(context.Background(),`UPDATE project_deployment_runs SET status=IF(status='cancelled','cancelled',?),progress=IF(status='cancelled',0,?),message=IF(status='cancelled','Deployment cancelled',?),finished_at=UTC_TIMESTAMP(),commit_sha=IF(?='',commit_sha,?) WHERE id=?`,status,map[bool]int{true:100,false:0}[status=="succeeded"],message,started.CommitHash,started.CommitHash,runID)
