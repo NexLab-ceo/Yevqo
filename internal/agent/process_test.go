@@ -185,8 +185,7 @@ func TestRunCommandOutputFallsBackAndPreservesArgv(t *testing.T) {
 	}
 	ctx := context.Background()
 	cmd := exec.CommandContext(ctx, binary, "1.2.3")
-	// The output helper uses the Android fallback only for EACCES; simulate it
-	// by first exercising the direct path through an injected command runner.
+	// Simulate the direct-execution failure through an injected command runner.
 	fallbackShell, err := exec.LookPath("sh")
 	if err != nil { t.Fatal(err) }
 	attempts := 0
@@ -450,4 +449,37 @@ func TestRunGitCommandFallsBackWhenGitExecReturnsPermissionStatus(t *testing.T) 
 	if got := string(output); !strings.Contains(got, "<clone>") || !strings.Contains(got, "<https://example.test/repo>") {
 		t.Fatalf("fallback did not receive original Git arguments: %q", got)
 	}
+}
+
+func TestRunCommandOutputFallsBackAfterShellExit126(t *testing.T) {
+	root:=t.TempDir()
+	binary:=filepath.Join(root,"termux-tool")
+	if err:=os.WriteFile(binary,[]byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"),0o700);err!=nil{t.Fatal(err)}
+	shell,err:=exec.LookPath("sh");if err!=nil{t.Fatal(err)}
+	cmd:=exec.CommandContext(context.Background(),binary,"--version")
+	attempts:=0
+	output,err:=runCommandOutputWithFallbackUsing(context.Background(),cmd,shell,func(candidate *exec.Cmd)([]byte,error){
+		attempts++
+		if attempts==1{return nil,exec.Command("sh","-c","exit 126").Run()}
+		return candidate.Output()
+	})
+	if err!=nil{t.Fatalf("expected fallback after shell exit 126: %v",err)}
+	if attempts!=2||strings.TrimSpace(string(output))!="<--version>"{t.Fatalf("unexpected fallback result: attempts=%d output=%q",attempts,output)}
+}
+
+func TestRunTermuxPackageCommandFallsBackThroughBashAfterShellExit126(t *testing.T) {
+	root:=t.TempDir()
+	pkg:=filepath.Join(root,"pkg")
+	script:="#!/usr/bin/env bash\\nset -euo pipefail\\nprintf '<%s>\\n' \"$@\"\\n"
+	if err:=os.WriteFile(pkg,[]byte(script),0o700);err!=nil{t.Fatal(err)}
+	bash,err:=exec.LookPath("bash");if err!=nil{t.Skipf("bash not installed: %v",err)}
+	attempts:=0
+	output,err:=runTermuxPackageCommandUsing(context.Background(),pkg,[]string{"install","cloudflared","-y"},bash,func(candidate *exec.Cmd)([]byte,error){
+		attempts++
+		if attempts==1{return nil,exec.Command("sh","-c","exit 126").Run()}
+		return candidate.CombinedOutput()
+	})
+	if err!=nil{t.Fatalf("expected Bash fallback after shell exit 126: %v",err)}
+	if attempts!=2{t.Fatalf("expected two command attempts, got %d",attempts)}
+	for _,want:=range []string{"<install>","<cloudflared>","<-y>"}{if !strings.Contains(string(output),want){t.Fatalf("fallback lost %q: %q",want,output)}}
 }
