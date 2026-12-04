@@ -310,7 +310,7 @@ func runCommandOutputWithFallback(ctx context.Context, cmd *exec.Cmd) ([]byte, e
 
 func runCommandOutputWithFallbackUsing(ctx context.Context, cmd *exec.Cmd, fallbackShell string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
 	output, err := run(cmd)
-	if (!errors.Is(err, syscall.EACCES) && !isShellExecPermissionDenied(err)) || fallbackShell == "" {
+	if (!errors.Is(err, syscall.EACCES) && !isShellExecPermissionDenied(err, output)) || fallbackShell == "" {
 		return output, err
 	}
 	args := []string{"-c", "exec \"$@\"", "yevqo-exec", cmd.Path}
@@ -1083,7 +1083,7 @@ func runGitCommandWithShell(ctx context.Context, dir string, env []string, prima
 	// that shell execs the Git binary. In the latter case POSIX shells report
 	// status 126, so checking only syscall.EACCES misses the original Android
 	// "fork/exec .../git: permission denied" failure.
-	if err == nil || (!errors.Is(err, syscall.EACCES) && !isGitShellPermissionDenied(err)) || fallbackShell == "" || fallbackShell == primaryShell {
+	if err == nil || (!errors.Is(err, syscall.EACCES) && !isGitShellPermissionDenied(err, output)) || fallbackShell == "" || fallbackShell == primaryShell {
 		return output, err
 	}
 	if _, statErr := os.Stat(fallbackShell); statErr != nil {
@@ -1098,14 +1098,19 @@ func runGitCommandWithShell(ctx context.Context, dir string, env []string, prima
 }
 
 
-func isShellExecPermissionDenied(err error) bool {
+func isShellExecPermissionDenied(err error, output []byte) bool {
 	var exitErr *exec.ExitError
-	return errors.As(err, &exitErr) && exitErr.ExitCode() == 126
+	if !errors.As(err, &exitErr) || exitErr.ExitCode() != 126 {
+		return false
+	}
+	diagnostic := strings.ToLower(string(output) + string(exitErr.Stderr))
+	return strings.Contains(diagnostic, "permission denied") ||
+		strings.Contains(diagnostic, "not executable") ||
+		strings.Contains(diagnostic, "cannot execute")
 }
 
-// Keep the Git-specific name as a compatibility wrapper for existing tests.
-func isGitShellPermissionDenied(err error) bool {
-	return isShellExecPermissionDenied(err)
+func isGitShellPermissionDenied(err error, output []byte) bool {
+	return isShellExecPermissionDenied(err, output)
 }
 
 // gitRepositoryCommand marks only the generated staging repository as safe.
