@@ -47,7 +47,7 @@ func validateDeploymentConfirmation(result *shared.Result, expectedCommit string
 
 func deploymentStoredState(state string) string {
 	switch state {
-	case "healthy": return "succeeded"
+	case "healthy": return "running"
 	case "queued","preparing","cloning","installing","building","starting","failed","cancelled": return state
 	default: return "running"
 	}
