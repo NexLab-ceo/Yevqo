@@ -1079,7 +1079,11 @@ func runGitCommandWithShell(ctx context.Context, dir string, env []string, prima
 	}
 
 	output, err := run(primaryShell)
-	if err == nil || !errors.Is(err, syscall.EACCES) || fallbackShell == "" || fallbackShell == primaryShell {
+	// EACCES can occur either while Go starts the Termux shell or later when
+	// that shell execs the Git binary. In the latter case POSIX shells report
+	// status 126, so checking only syscall.EACCES misses the original Android
+	// "fork/exec .../git: permission denied" failure.
+	if err == nil || (!errors.Is(err, syscall.EACCES) && !isGitShellPermissionDenied(err)) || fallbackShell == "" || fallbackShell == primaryShell {
 		return output, err
 	}
 	if _, statErr := os.Stat(fallbackShell); statErr != nil {
@@ -1091,6 +1095,12 @@ func runGitCommandWithShell(ctx context.Context, dir string, env []string, prima
 		return combined, fmt.Errorf("Termux shell %s could not start: %v; Android fallback shell failed: %w", primaryShell, err, fallbackErr)
 	}
 	return fallbackOutput, nil
+}
+
+
+func isGitShellPermissionDenied(err error) bool {
+	var exitErr *exec.ExitError
+	return errors.As(err, &exitErr) && exitErr.ExitCode() == 126
 }
 
 // gitRepositoryCommand marks only the generated staging repository as safe.
