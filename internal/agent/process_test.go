@@ -431,3 +431,23 @@ func TestGitCommandPreservesArgumentsWithoutShellInterpolation(t *testing.T) {
   if cmd.Args[i+5] != arg { t.Fatalf("argument %d changed: got %q want %q", i, cmd.Args[i+5], arg) }
  }
 }
+
+func TestRunGitCommandFallsBackWhenGitExecReturnsPermissionStatus(t *testing.T) {
+	root := t.TempDir()
+	primary := filepath.Join(root, "termux-sh")
+	fallback := filepath.Join(root, "android-sh")
+	if err := os.WriteFile(primary, []byte("#!/bin/sh\nexit 126\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(fallback, []byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+
+	output, err := runGitCommandWithShell(context.Background(), root, []string{"PATH=/system/bin"}, primary, fallback, "clone", "https://example.test/repo")
+	if err != nil {
+		t.Fatalf("expected Android shell retry after Git exec status 126: %v (output %q)", err, output)
+	}
+	if got := string(output); !strings.Contains(got, "<clone>") || !strings.Contains(got, "<https://example.test/repo>") {
+		t.Fatalf("fallback did not receive original Git arguments: %q", got)
+	}
+}
