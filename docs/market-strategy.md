@@ -132,3 +132,16 @@ Do not announce general availability until:
 - published claims match tested behavior.
 
 Market leadership is a long-term outcome of repeatedly passing these gates and earning user trust.
+
+
+## Trust-led ecosystem strategy
+
+Digital authenticity is a product differentiator and a long-term trust moat, not a claim of market exclusivity:
+
+- Make verified Agent pairing, signed releases and tamper-evident command execution part of the core experience.
+- Publish stable APIs, signed template metadata and a compatibility matrix so community integrations can grow without surrendering user control.
+- Build a portable ecosystem: users can export projects and data, verify artifacts independently and migrate away. Trust, quality and network effects should retain users—not artificial lock-in.
+- Earn leadership through reliability, security, Android/Termux expertise, excellent onboarding, community contributions and a growing catalog of verified integrations.
+- Never sabotage competitors, mislead users, block lawful interoperability or make cancellation/export difficult.
+
+The security roadmap is specified in [Yevqo Trust and Digital Signatures](trust-and-signatures.md). These are planned capabilities until implementation and device tests pass.
