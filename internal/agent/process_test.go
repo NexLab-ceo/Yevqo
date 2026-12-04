@@ -435,7 +435,7 @@ func TestRunGitCommandFallsBackWhenGitExecReturnsPermissionStatus(t *testing.T) 
 	root := t.TempDir()
 	primary := filepath.Join(root, "termux-sh")
 	fallback := filepath.Join(root, "android-sh")
-	if err := os.WriteFile(primary, []byte("#!/bin/sh\nexit 126\n"), 0o700); err != nil {
+	if err := os.WriteFile(primary, []byte("#!/bin/sh\necho Permission denied >&2\nexit 126\n"), 0o700); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(fallback, []byte("#!/bin/sh\nprintf '<%s>\\n' \"$@\"\n"), 0o700); err != nil {
@@ -460,7 +460,7 @@ func TestRunCommandOutputFallsBackAfterShellExit126(t *testing.T) {
 	attempts:=0
 	output,err:=runCommandOutputWithFallbackUsing(context.Background(),cmd,shell,func(candidate *exec.Cmd)([]byte,error){
 		attempts++
-		if attempts==1{return nil,exec.Command("sh","-c","echo Permission denied >&2; exit 126").CombinedOutput()}
+		if attempts==1{permissionOutput,permissionErr:=exec.Command("sh","-c","echo Permission denied >&2; exit 126").CombinedOutput();return permissionOutput,permissionErr}
 		return candidate.Output()
 	})
 	if err!=nil{t.Fatalf("expected fallback after shell exit 126: %v",err)}
