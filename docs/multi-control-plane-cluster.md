@@ -77,6 +77,17 @@ A migration plan must choose and test one of these approaches before implementat
 
 No database engine or replication product is approved by this document. The choice requires an ARM64 Termux prototype, recovery tests and resource measurements. Existing single-node installations must retain a tested migration/rollback path.
 
+## Raft dependency and toolchain gate
+
+The current repository declares Go 1.21 in `go.mod`; the source CI currently uses Go 1.22. A dependency must be evaluated against both the actual Android ARM64 cross-build and the Termux runtime/storage constraints.
+
+A source review on 2026-12-04 found:
+
+- etcd Raft v3.5.36 declares Go 1.26. Its v3.5.17 release declared Go 1.22. The library implements the consensus state machine but deliberately leaves network transport and durable storage to the application. Its Ready processing contract requires durable state/log writes before sending messages and ordered application of committed entries. References: https://pkg.go.dev/go.etcd.io/etcd/raft/v3 and https://github.com/etcd-io/etcd/blob/v3.5.36/raft/go.mod
+- HashiCorp Raft v1.8.0 declares Go 1.25; v1.7.3 declares Go 1.20. The project provides transport and storage interfaces, but still needs a durable LogStore/StableStore. The current raft-boltdb/v2 v2.4.2 module declares Go 1.26 and uses the pure-Go bbolt backend. References: https://pkg.go.dev/github.com/hashicorp/raft, https://github.com/hashicorp/raft/blob/v1.8.0/go.mod and https://pkg.go.dev/github.com/hashicorp/raft-boltdb/v2
+
+**No Raft dependency is selected yet.** Pinning an older release only to preserve the current toolchain is not accepted without checking maintenance/security support. Before selection, compare a deliberate Go toolchain baseline update against a supported alternative, then verify Android ARM64 compilation, Termux filesystem durability, restart recovery, memory/CPU/write amplification and the full three-node fault suite. Do not add a Raft dependency or connect it to production state until this gate is resolved.
+
 ## Election, failure and partition behavior
 
 - Election uses monotonically increasing terms and majority voting; votes are persisted before they are acknowledged.
