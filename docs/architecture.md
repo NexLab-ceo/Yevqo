@@ -1,40 +1,34 @@
 # Yevqo architecture
 
-## Single-owner Control Plane
+## Current release: single Control Plane
 
-Yevqo uses one central Control Plane operated by the project owner. The Control Plane is installed and runs **only on the owner's Android device in Termux**. It is not a service that every Yevqo user installs, and users do not receive their own Control Plane instance.
+The currently implemented deployment is a single central Control Plane operated by the project owner. It runs on the owner's Android device in Termux. It hosts the web application/API, authentication, local MariaDB database, orchestration scheduler and Agent WebSocket endpoint.
 
-The owner's Android device hosts the central application components:
+Users open the panel in an ordinary browser. Each user connects their own Android/Termux device using the standalone Yevqo Agent. Builds, application processes and site files run on the connected user's device; the owner's phone does not provide customer compute by default.
 
-- Control Plane web application and API
-- Authentication and account/workspace coordination
-- Central database and deployment orchestration
-- Agent WebSocket endpoint
+The current Control Plane is **not highly available**. It has one local database, an in-process WebSocket hub and an in-process scheduler. If the Control Plane phone or its database is unavailable, the panel and new orchestration requests are unavailable. Existing workloads on user devices may continue independently, depending on their local process supervision, network and power state.
 
-The owner exposes the panel to users through the configured public endpoint (for example, Cloudflare Tunnel). Users open the panel in an ordinary web browser; they do not need to install the Control Plane.
+## Future target: Multi-Control Plane cluster
 
-## User-owned devices and workloads
+Yevqo's planned scale-out architecture is a cluster of owner-operated Android/Termux Control Plane nodes that presents one logical panel and one consistent platform state. The first target topology is three phones: an initial Redmi 9 bootstrap node and two additional voting replicas.
 
-Each user connects their own Android/Termux device by installing and configuring the standalone Yevqo Agent package. The Agent establishes an outbound authenticated connection to the owner's Control Plane using that user's Agent pairing token.
+This target is **not implemented in the current release**. It requires quorum-backed leader election, a durable replicated command log, stale-leader fencing, authenticated membership, replicated metadata/read models, idempotent task leases and a tested recovery/upgrade protocol. The existing local MariaDB database must not be copied between phones or treated as multi-master. See [Multi-Control Plane Cluster](multi-control-plane-cluster.md) for invariants, failure behavior, data boundaries, rollout phases and acceptance tests.
 
-- Users' Agents run on users' own devices.
-- Builds, application processes, site files and runtime workloads are executed/stored on the connected user's device, subject to the capabilities of that Agent.
-- Yevqo does not provide the users' hosting compute, disk space or Android devices.
-- The owner-operated Control Plane coordinates requests and displays the state reported by Agents; it is not intended to host every user's application workload itself.
+## Trust boundaries and workload ownership
 
-The `yevqo-all` package is for the owner's device when it needs both Control Plane and Agent locally. The standalone `yevqo` package is for a user's device that only needs an Agent to connect to the central panel.
-
-## Availability and trust boundaries
-
-The central panel and its API depend on the owner's Android device and its network connection being online. If that device or the Control Plane is offline, users cannot access the panel or submit new orchestration requests. Applications already running on users' devices may continue running independently, depending on their local process supervision, network and power state.
-
-This is a multi-user service with a single central Control Plane. Account, workspace, project, device, deployment, log and secret access must be authorized and scoped to the owning tenant on the server side. A connected Agent must be bound to its authenticated user and must not be able to access another user's resources. Do not treat UI filtering as an authorization boundary.
+- Control Plane cluster nodes belong to the platform operator and run the Yevqo coordination service.
+- Customer workload Agents belong to users and execute workloads on their own devices.
+- A workload Agent is not a Control Plane voter and cannot join the cluster merely by pairing.
+- Account, workspace, project, device, deployment, log and secret access must be authorized and tenant-scoped on the server side. UI filtering is not an authorization boundary.
+- Node-to-node membership and peer traffic require independent authenticated identities and revocation. User Agent pairing tokens must not be reused as cluster credentials.
+- Projects and environments do not create Linux users, Android profiles, containers or separate kernels. Site processes run under the Termux app identity.
 
 ## Explicit non-goals
 
-- Installing a separate Control Plane for every user.
-- Running user workloads on the owner's Android device by default.
-- Requiring users to rent or configure a VPS for the Yevqo Control Plane.
-- Sharing the owner's device resources as free hosting capacity for user workloads.
+- Requiring a VPS or paid external compute for the Control Plane.
+- Running customer workloads on the operator's phones by default.
+- Treating periodic file/database copying as safe replication.
+- Allowing multiple independent leaders to accept writes during a network partition.
+- Claiming high availability before quorum, recovery and three-phone fault-injection tests pass.
 
-This document describes the intended deployment and trust model. Individual features and enforcement controls should be considered implemented only when verified in the corresponding server and Agent code.
+This document distinguishes current implementation from the future cluster target. Feature availability must be verified in code and tests, not inferred from the roadmap.
