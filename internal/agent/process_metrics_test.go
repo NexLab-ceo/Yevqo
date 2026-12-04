@@ -48,3 +48,33 @@ func TestReadLinuxProcessGroupCountersRejectsMissingGroup(t *testing.T) {
 		t.Fatal("expected missing process group to return an error")
 	}
 }
+
+func TestReadSiteProcessCountersFallsBackToLeaderWhenProcEnumerationFails(t *testing.T) {
+	root := t.TempDir()
+	pid := 4321
+	writeTestProcStat(t, root, pid, pid, "site app", 17, 8, 12)
+
+	got, err := readSiteProcessCounters(root, pid, pid)
+	if err != nil {
+		t.Fatalf("read site process counters: %v", err)
+	}
+	if got.count != 1 || got.cpu != 25 || got.rss != 12*uint64(os.Getpagesize()) {
+		t.Fatalf("leader fallback counters = %#v", got)
+	}
+}
+
+func TestReadSiteProcessCountersPrefersWholeProcessGroup(t *testing.T) {
+	root := t.TempDir()
+	leader := 4321
+	child := 4322
+	writeTestProcStat(t, root, leader, leader, "site app", 17, 8, 12)
+	writeTestProcStat(t, root, child, leader, "node worker", 3, 2, 4)
+
+	got, err := readSiteProcessCounters(root, leader, leader)
+	if err != nil {
+		t.Fatalf("read process-group counters: %v", err)
+	}
+	if got.count != 2 || got.cpu != 30 || got.rss != 16*uint64(os.Getpagesize()) {
+		t.Fatalf("process-group counters = %#v", got)
+	}
+}
