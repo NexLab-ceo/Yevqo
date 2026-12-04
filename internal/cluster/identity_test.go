@@ -1,6 +1,9 @@
 package cluster
 
 import (
+	"crypto/ed25519"
+	"encoding/base64"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"sync"
@@ -77,7 +80,20 @@ func TestLoadOrCreateIdentityRejectsCorruptKeyPair(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	contents[len(contents)-3] ^= 1
+	var document identityFile
+	if err := json.Unmarshal(contents, &document); err != nil {
+		t.Fatal(err)
+	}
+	publicKey, err := base64.StdEncoding.DecodeString(document.PublicKey)
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicKey[0] ^= 1
+	document.PublicKey = base64.StdEncoding.EncodeToString(ed25519.PublicKey(publicKey))
+	contents, err = json.Marshal(document)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, contents, 0o600); err != nil {
 		t.Fatal(err)
 	}
