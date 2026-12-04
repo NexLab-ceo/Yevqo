@@ -339,7 +339,7 @@ func runCommandCombinedOutputWithFallback(ctx context.Context, cmd *exec.Cmd) ([
 
 func runCommandCombinedOutputWithFallbackUsing(ctx context.Context, cmd *exec.Cmd, fallbackShell string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
 	output, err := run(cmd)
-	if (!errors.Is(err, syscall.EACCES) && !isShellExecPermissionDenied(err)) || fallbackShell == "" {
+	if (!errors.Is(err, syscall.EACCES) && !isShellExecPermissionDenied(err, output)) || fallbackShell == "" {
 		return output, err
 	}
 	args := []string{"-c", "exec \"$@\"", "yevqo-exec", cmd.Path}
