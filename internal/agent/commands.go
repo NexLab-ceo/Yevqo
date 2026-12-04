@@ -643,6 +643,7 @@ func (h *CommandHandler) handleRunScheduledTask(cmd *shared.Command) *shared.Res
 	if err:=shared.Unmarshal(cmd.Payload,&req);err!=nil{return errorResult(cmd.Id,"invalid run_scheduled_task payload")}
 	result,err:=h.processes.RunScheduledTask(req);if err!=nil{return errorResult(cmd.Id,err.Error())}
 	payload,err:=shared.Marshal(result);if err!=nil{return errorResult(cmd.Id,"could not encode scheduled task result")}
-	message:="scheduled task completed";if result.ExitCode!=0{message="scheduled task failed"}
-	return &shared.Result{Id:cmd.Id,Ok:true,Message:message,Payload:payload}
+	message:="scheduled task completed";ok:=result.ExitCode==0
+	if !ok{message=fmt.Sprintf("scheduled command exited with status %d",result.ExitCode)}
+	return &shared.Result{Id:cmd.Id,Ok:ok,Message:message,Payload:payload}
 }
