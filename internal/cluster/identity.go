@@ -43,7 +43,7 @@ func LoadOrCreateIdentity(path string) (*Identity, error) {
 
 	if identity, err := readIdentity(path); err == nil {
 		return identity, nil
-	} else if !os.IsNotExist(err) {
+	} else if !errors.Is(err, os.ErrNotExist) {
 		return nil, err
 	}
 
