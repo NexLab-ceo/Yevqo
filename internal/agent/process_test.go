@@ -483,3 +483,10 @@ func TestRunTermuxPackageCommandFallsBackThroughBashAfterShellExit126(t *testing
 	if attempts!=2{t.Fatalf("expected two command attempts, got %d",attempts)}
 	for _,want:=range []string{"<install>","<cloudflared>","<-y>"}{if !strings.Contains(string(output),want){t.Fatalf("fallback lost %q: %q",want,output)}}
 }
+
+func TestShellExit126RequiresPermissionDiagnostic(t *testing.T) {
+	plainErr:=exec.Command("sh","-c","exit 126").Run()
+	if isShellExecPermissionDenied(plainErr,nil) { t.Fatal("ordinary exit 126 must not trigger a retry") }
+	output,permissionErr:=exec.Command("sh","-c","echo Permission denied >&2; exit 126").CombinedOutput()
+	if !isShellExecPermissionDenied(permissionErr,output) { t.Fatalf("permission-denied exit 126 was not recognized: %q (%v)",output,permissionErr) }
+}
