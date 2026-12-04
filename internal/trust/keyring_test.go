@@ -3,6 +3,7 @@ package trust
 import (
 	
 	"encoding/base64"
+	"bytes"
 	"os"
 	"path/filepath"
 	"testing"
@@ -14,7 +15,7 @@ func TestLoadOrCreateKeyPairPersistsPrivateKey(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	pub2, priv2, err := LoadOrCreateKeyPair(path)
 	if err != nil { t.Fatal(err) }
-	if !pub1.Equal(pub2) || !priv1.Equal(priv2) { t.Fatal("key pair changed after reload") }
+	if !bytes.Equal(pub1, pub2) || !bytes.Equal(priv1, priv2) { t.Fatal("key pair changed after reload") }
 	info, err := os.Stat(path)
 	if err != nil { t.Fatal(err) }
 	if info.Mode().Perm() != 0o600 { t.Fatalf("key file mode = %04o, want 0600", info.Mode().Perm()) }
