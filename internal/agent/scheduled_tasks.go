@@ -97,16 +97,5 @@ func (m *ProcessManager) RunScheduledTask(req shared.RunScheduledTask) (*shared.
 		}
 	}
 
-	// A process exit code is part of command success, not merely display data.
-	// Returning nil error here made the Agent report Ok=true for "exit 1",
-	// so the Control Plane incorrectly marked failed scheduled commands complete.
-	if result.ExitCode != 0 {
-		message := fmt.Sprintf("scheduled command exited with status %d", result.ExitCode)
-		if output := strings.TrimSpace(result.Output); output != "" {
-			if len(output) > 4096 { output = output[:4096] }
-			message += ": " + output
-		}
-		return result, errors.New(message)
-	}
 	return result, nil
 }
