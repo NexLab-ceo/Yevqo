@@ -967,9 +967,9 @@ func (s *Server) handleSiteByID(w http.ResponseWriter, r *http.Request) {
 			}
 			commandTimeout := 2 * time.Minute
 			if in.Action == "deploy" || in.Action == "rebuild" {
-				// Git checkout and the local build provider can legitimately take
-				// much longer than a normal lifecycle command.
-				commandTimeout = 25 * time.Minute
+				// Match the maximum configured checkout (30m) + build (120m)
+				// windows, with room for health checks and release activation.
+				commandTimeout = 3 * time.Hour
 			}
 			ctx, cancel := context.WithTimeout(r.Context(), commandTimeout)
 			defer cancel()
