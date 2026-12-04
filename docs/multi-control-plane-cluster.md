@@ -2,7 +2,7 @@
 
 ## Status
 
-**Target architecture / design specification. Not implemented yet.**
+**Target architecture / design specification. Initial isolated node-identity primitive implemented; consensus and clustered operation are not implemented.**
 
 The current release remains a single-Control-Plane deployment. This document defines the future clustered mode and its safety requirements. A feature must not be described as available until its implementation, migrations, failure tests and Android/Termux validation are complete.
 
@@ -96,7 +96,8 @@ No database engine or replication product is approved by this document. The choi
 - Define node identity, membership protocol, consistency classes and upgrade compatibility.
 
 ### Phase 1 — Three-node consensus prototype
-- Build an isolated Go package for persistent node identity, Raft membership/election, append-only log, snapshots and authenticated peer transport.
+- [x] Add an isolated Go package for durable Ed25519 node identity, stable ID derivation, private file permissions and signed-message verification; this is a prerequisite only, not peer authentication or cluster membership.
+- [ ] Select and validate a maintained Raft implementation for Go 1.21, Android ARM64 and Termux before implementing elections, the append-only log, snapshots and authenticated peer transport.
 - Test deterministic elections, restart recovery, log truncation, stale leader fencing, partitions and clock-independent safety.
 - Run on Android ARM64/Termux and measure RAM, CPU, storage writes and battery impact.
 - Do not connect production account or deployment writes yet.
@@ -137,4 +138,4 @@ No database engine or replication product is approved by this document. The choi
 
 ## Current limitations
 
-The current Control Plane initializes one local MariaDB database, applies migrations locally, owns an in-process WebSocket hub and starts an in-process backup scheduler. It is a single-node architecture today. Existing Agents are workload workers, not Control Plane replicas. No leader election, consensus log, replicated database, cluster membership, quorum scheduler or automatic Control Plane failover is implemented yet.
+The current Control Plane initializes one local MariaDB database, applies migrations locally, owns an in-process WebSocket hub and starts an in-process backup scheduler. It is a single-node architecture today. Existing Agents are workload workers, not Control Plane replicas. A durable local Ed25519 node-identity primitive now exists in `internal/cluster`; it does not establish trusted membership or peer transport. No leader election, consensus log, replicated database, cluster membership, quorum scheduler or automatic Control Plane failover is implemented yet.
