@@ -399,7 +399,7 @@ func runTermuxPackageCommand(ctx context.Context, pkg string, args ...string) ([
 
 func runTermuxPackageCommandUsing(ctx context.Context, pkg string, args []string, fallbackBash string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
 	output, err := run(exec.CommandContext(ctx, pkg, args...))
-	if (!errors.Is(err, syscall.EACCES) && !isShellExecPermissionDenied(err)) || fallbackBash == "" {
+	if (!errors.Is(err, syscall.EACCES) && !isShellExecPermissionDenied(err, output)) || fallbackBash == "" {
 		return output, err
 	}
 	fallbackArgs := append([]string{pkg}, args...)
