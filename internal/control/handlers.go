@@ -996,9 +996,21 @@ func (s *Server) handleSiteByID(w http.ResponseWriter, r *http.Request) {
 				_ = s.db.UpdateSiteStatus(r.Context(), deviceID, siteID, shared.SiteStopped, 0)
 			} else {
 				var started shared.StartSiteResult
-				_ = shared.Unmarshal(result.Payload, &started)
+				if in.Action == "deploy" || in.Action == "rebuild" || in.Action == "rollback" {
+					expectedCommit := in.GitCommit
+					if in.Action == "rollback" { expectedCommit = in.ReleaseCommit }
+					confirmed, confirmErr := validateDeploymentConfirmation(result, expectedCommit, uint32(st.Port))
+					if confirmErr != nil {
+						_ = s.db.Log(r.Context(), &shared.LogEntry{UserID:shared.PtrInt64(user.ID), DeviceID:shared.PtrInt64(deviceID), Action:"site_"+in.Action, Details:map[string]interface{}{"site_id":siteID,"ok":false,"error":confirmErr.Error()}, IP:clientIP(r)})
+						writeJSON(w,http.StatusOK,map[string]interface{}{"ok":false,"message":confirmErr.Error()})
+						return
+					}
+					started = confirmed
+				} else {
+					_ = shared.Unmarshal(result.Payload, &started)
+				}
 				_ = s.db.UpdateSiteStatus(r.Context(), deviceID, siteID, shared.SiteRunning, int(started.Pid))
-				if (in.Action == "deploy" || in.Action == "rebuild" || in.Action == "rollback") && (started.CommitHash != "" || in.ReleaseCommit != "") {
+				if in.Action == "deploy" || in.Action == "rebuild" || in.Action == "rollback" {
 					_, _ = s.db.conn.ExecContext(r.Context(), "UPDATE sites SET deployed_commit=?,deployed_at=NOW() WHERE device_id=? AND site_id=?", started.CommitHash, deviceID, siteID)
 				}
 			}
