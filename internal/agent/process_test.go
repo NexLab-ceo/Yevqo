@@ -460,7 +460,7 @@ func TestRunCommandOutputFallsBackAfterShellExit126(t *testing.T) {
 	attempts:=0
 	output,err:=runCommandOutputWithFallbackUsing(context.Background(),cmd,shell,func(candidate *exec.Cmd)([]byte,error){
 		attempts++
-		if attempts==1{return nil,exec.Command("sh","-c","exit 126").Run()}
+		if attempts==1{return nil,exec.Command("sh","-c","echo Permission denied >&2; exit 126").CombinedOutput()}
 		return candidate.Output()
 	})
 	if err!=nil{t.Fatalf("expected fallback after shell exit 126: %v",err)}
@@ -476,7 +476,7 @@ func TestRunTermuxPackageCommandFallsBackThroughBashAfterShellExit126(t *testing
 	attempts:=0
 	output,err:=runTermuxPackageCommandUsing(context.Background(),pkg,[]string{"install","cloudflared","-y"},bash,func(candidate *exec.Cmd)([]byte,error){
 		attempts++
-		if attempts==1{return nil,exec.Command("sh","-c","exit 126").Run()}
+		if attempts==1{return nil,exec.Command("sh","-c","echo Permission denied >&2; exit 126").CombinedOutput()}
 		return candidate.CombinedOutput()
 	})
 	if err!=nil{t.Fatalf("expected Bash fallback after shell exit 126: %v",err)}
