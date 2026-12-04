@@ -894,3 +894,12 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Added a recovery boundary around command execution. A panic is logged with the command ID/action and converted into a failed Result with ErrorCode `agent_command_panic`; the Agent can continue processing later commands on the same session. A missing handler is also returned as a typed command error.
 - Added `TestCommandHandlerPanicReturnsResultWithoutCrashingSession`, which deliberately triggers a nil ProcessManager panic, verifies ACK followed by a failed Result, then sends a second command over the same WebSocket and confirms it still receives ACK and RESULT. The follow-up assertion ignores unrelated system-log Events, which may legitimately be interleaved with command responses.
 - Changes are on `main`; Go tests, Android ARM64 cross-compile and frontend CI must pass before this hardening is considered verified. No DEB packaging/build workflow was started. Physical Termux testing remains outstanding.
+
+
+## 2026-12-04 — Keep confirmed Git deployments successful when post-activation cleanup warns
+
+- Audited the Git deployment activation path and found two post-activation errors that could report a healthy, already-switched release as a failed deployment: cleanup of a durable committed recovery journal, and persistence of the optional manifest restart policy.
+- A committed journal is now treated as recoverable cleanup work: the active release remains successful, a bounded Agent log warning is emitted, and startup recovery removes the committed journal on the next Agent start.
+- Failure to save the optional restart policy is now reported as a deployment output / Agent log warning without changing the successful health result of the activated release.
+- Added a regression test proving that startup recovery removes a committed deployment journal.
+- Changes are on main. CI verification is pending; no DEB packaging workflow or production deployment was started. Physical Android/Termux Git deployment verification remains open.
