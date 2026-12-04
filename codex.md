@@ -938,3 +938,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Added `internal/trust/sequence.go` to allocate strictly increasing Control Plane command sequence numbers, persisting each number before it is returned. State is private-file based, atomically replaced, fsynced, bounded, and rejects symlinks/special files and unsupported formats.
 - Added restart-persistence and symlink-rejection tests. This completes the local primitives needed for signed command envelopes: Ed25519 signing, private key storage, durable sender sequence allocation and durable Agent replay tracking.
 - These primitives are not yet integrated into the live WebSocket protocol. Until Control Plane signing, Agent key pinning, signature verification and replay acceptance are wired into the authenticated session, production commands remain protected by the existing TLS/authentication/authorization path, not by Yevqo command signatures. CI for the complete current HEAD must pass. No device, release, DEB package, DB migration or production service was changed.
+
+
+## 2026-12-04 — Report scheduled command exit failures correctly
+
+- Audited Agent command result semantics and found that `run_scheduled_task` returned `Ok: true` even when the executed shell command exited non-zero. The UI/Control Plane could therefore mark a failed command as completed.
+- The Agent now treats every non-zero exit status, timeout (124) or cancellation (130) as a failed command result. The bounded command output is retained in the failure message for diagnosis.
+- Added regression tests for non-zero exit status/output and successful zero exit.
+- Changes are on `main`. Full CI verification is required; no DEB packaging, production deployment, database migration or device operation was started.
