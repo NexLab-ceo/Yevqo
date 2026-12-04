@@ -470,7 +470,7 @@ func TestRunCommandOutputFallsBackAfterShellExit126(t *testing.T) {
 func TestRunTermuxPackageCommandFallsBackThroughBashAfterShellExit126(t *testing.T) {
 	root:=t.TempDir()
 	pkg:=filepath.Join(root,"pkg")
-	script:="#!/usr/bin/env bash\nset -euo pipefail\nprintf '<%s>\\n' "$@"\n"
+	script:="#!/usr/bin/env bash\nset -euo pipefail\nprintf '<%s>\\n' \"$@\"\n"
 	if err:=os.WriteFile(pkg,[]byte(script),0o700);err!=nil{t.Fatal(err)}
 	bash,err:=exec.LookPath("bash");if err!=nil{t.Skipf("bash not installed: %v",err)}
 	attempts:=0
