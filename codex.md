@@ -927,3 +927,10 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Added a safe fallback: prefer aggregate process-group CPU/RSS/count so child workers are included; if group inspection fails, read only the already-verified managed leader PID. If both reads fail, return the combined diagnostic rather than inventing zero metrics.
 - Added tests for leader-only fallback and for preserving full process-group aggregation when available.
 - Changes are on `main`. CI is pending. This is a targeted resilience fix, not confirmation of the original physical-device root cause; Android/Termux validation remains required. No process signaling, registry ownership, deployment data, service installation or DEB packaging was changed.
+
+## 2026-12-04 — Retry Git when the shell reports an execution-denied child
+
+- Revisited the original Android error: Git itself returned `fork/exec .../git: permission denied` even though the Termux shell could start.
+- Found a gap in the existing fallback: it retried only when Go could not start the Termux shell with `EACCES`. If the shell started but its `exec "$@"` of Git failed, POSIX shells report exit status 126, which previously bypassed the Android `/system/bin/sh` retry.
+- Added a narrowly-scoped retry for shell exit status 126, preserving positional arguments and the existing inherited environment. Other exit statuses are not retried.
+- Added a regression test for the exit-126 path. CI is pending; physical Termux verification is still required to establish whether this resolves the original device failure. No permissions were broadened and no Git ownership protections were disabled.
