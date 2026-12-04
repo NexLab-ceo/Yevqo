@@ -31,8 +31,10 @@ func TestRunScheduledTaskReportsNonZeroExitAsCommandFailure(t *testing.T) {
 	if !strings.Contains(result.Message, "status 7") {
 		t.Fatalf("failure message does not contain exit status: %q", result.Message)
 	}
-	if !strings.Contains(result.Message, "task-output") {
-		t.Fatalf("failure message does not preserve command output: %q", result.Message)
+	var output shared.ScheduledTaskResult
+	if err := shared.Unmarshal(result.Payload, &output); err != nil { t.Fatal(err) }
+	if output.ExitCode != 7 || !strings.Contains(output.Output, "task-output") {
+		t.Fatalf("failure result did not preserve exit code and output: %#v", output)
 	}
 }
 
