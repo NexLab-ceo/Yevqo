@@ -151,9 +151,15 @@ func (s *Server) executeScheduledTask(item dueScheduledTask,conn *AgentConn){
 	ctx,cancel:=context.WithTimeout(context.Background(),35*time.Minute);defer cancel()
 	result,err:=conn.SendCommand(ctx,"run_scheduled_task",&shared.RunScheduledTask{SiteId:item.SiteID,TaskID:item.ID,Command:item.Command,TimeoutSeconds:1800})
 	status,output,reason:="completed","",""
-	if err!=nil{status="failed";reason=err.Error()}else if result==nil||!result.Ok{status="failed";if result!=nil{reason=result.Message}}else{
+	if err!=nil{status="failed";reason=err.Error()}else if result==nil{status="failed";reason="Agent returned an empty task result"}else{
+		if !result.Ok{status="failed";reason=result.Message}
 		var payload shared.ScheduledTaskResult
-		if err:=shared.Unmarshal(result.Payload,&payload);err!=nil{status="failed";reason="invalid Agent task result"}else{output=payload.Output;if payload.ExitCode!=0{status="failed";reason=fmt.Sprintf("command exited with code %d",payload.ExitCode)}}
+		if len(result.Payload)==0||shared.Unmarshal(result.Payload,&payload)!=nil{
+			if status!="failed"{status="failed";reason="invalid Agent task result"}
+		}else{
+			output=payload.Output
+			if payload.ExitCode!=0{status="failed";if reason==""{reason=fmt.Sprintf("command exited with code %d",payload.ExitCode)}}
+		}
 	}
 	if len(output)>60000{output=output[:60000]}
 	_,_ = s.db.conn.ExecContext(context.Background(),`UPDATE scheduled_tasks SET last_status=?,last_output=?,last_error=? WHERE id=?`,status,output,nullableString(reason),item.ID)
