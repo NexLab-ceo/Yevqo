@@ -946,3 +946,12 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - The Agent now sets `Result.Ok` from the actual exit code while preserving the structured exit code, duration and bounded stdout/stderr payload. The Control Plane now reads that payload even when `Ok=false`, so failed command output remains available in task history and notifications.
 - Added regression tests for non-zero exit status/output and successful zero exit.
 - Changes are on `main`. Full CI verification is required; no DEB packaging, production deployment, database migration or device operation was started.
+
+
+## 2026-12-04 — Validate deploy command confirmations end to end
+
+- Audited the Agent → Control Plane deployment result path for manual and project-tracked Deploy/Rebuild/Rollback actions.
+- Found that the Control Plane trusted `Result.Ok=true` and ignored JSON decode errors for the returned process identity. A malformed or incomplete Agent response could therefore mark a site as running/succeeded with PID 0 or without proving which commit was activated.
+- Added strict validation of the returned PID, configured public port, commit SHA and requested exact commit before updating site status, deployed commit metadata, deployment history or success notifications. Project-tracked deployment runs now fail closed on an invalid confirmation.
+- Added regression coverage for missing/failed responses, malformed payloads, zero PID, wrong port, invalid commit and commit mismatch.
+- Changes are on `main`; CI verification is pending. This does not trigger a real deployment to a customer site: no target device/site was selected, and no production command, database migration or DEB packaging was run. Physical Termux deployment smoke testing remains required.
