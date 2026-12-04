@@ -955,3 +955,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Added strict validation of the returned PID, configured public port, commit SHA and requested exact commit before updating site status, deployed commit metadata, deployment history or success notifications. Project-tracked deployment runs now fail closed on an invalid confirmation.
 - Added regression coverage for missing/failed responses, malformed payloads, zero PID, wrong port, invalid commit and commit mismatch.
 - Changes are on `main`; CI verification is pending. This does not trigger a real deployment to a customer site: no target device/site was selected, and no production command, database migration or DEB packaging was run. Physical Termux deployment smoke testing remains required.
+
+
+## 2026-12-04 — Retry Termux commands when the shell returns permission status 126
+
+- Continued the Android command-execution audit using the previously observed `pkg` / `php` permission-denied failures.
+- Found that command helpers retried through the Android/Bash fallback only for Go-level `EACCES`. When the shell itself started but could not execute a Termux binary/script, it returned POSIX status 126 and the fallback was skipped. Git already had a narrow status-126 retry; package and generic synchronous command helpers did not.
+- Extended the bounded synchronous Agent command runners and Termux `pkg` installer helper to retry only on direct `EACCES` or shell exit 126, preserving argv boundaries and the existing environment. Added regression tests for both paths.
+- This improves the command fallback path but does not prove that the original Redmi 9 SELinux/Termux issue is resolved; physical device checks are still required. CI verification is pending. No package install, service restart, production deployment or DEB build was run.
