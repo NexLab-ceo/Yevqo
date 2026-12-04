@@ -25,6 +25,26 @@ func deploymentTerminal(state string) bool {
 	return false
 }
 
+func validateDeploymentConfirmation(result *shared.Result, expectedCommit string, expectedPort uint32) (shared.StartSiteResult, error) {
+	if result == nil || !result.Ok {
+		return shared.StartSiteResult{}, fmt.Errorf("Agent did not confirm deployment success")
+	}
+	var started shared.StartSiteResult
+	if err := shared.Unmarshal(result.Payload, &started); err != nil {
+		return shared.StartSiteResult{}, fmt.Errorf("Agent returned an invalid deployment response: %w", err)
+	}
+	if started.Pid == 0 || started.Port == 0 || (expectedPort > 0 && started.Port != expectedPort) {
+		return shared.StartSiteResult{}, fmt.Errorf("Agent returned an invalid deployment process identity")
+	}
+	if !releaseCommitPattern.MatchString(started.CommitHash) {
+		return shared.StartSiteResult{}, fmt.Errorf("Agent returned an invalid deployed commit")
+	}
+	if expectedCommit != "" && !strings.EqualFold(started.CommitHash, expectedCommit) {
+		return shared.StartSiteResult{}, fmt.Errorf("Agent activated commit %s instead of requested commit %s", started.CommitHash, expectedCommit)
+	}
+	return started, nil
+}
+
 func deploymentStoredState(state string) string {
 	switch state {
 	case "healthy": return "succeeded"
