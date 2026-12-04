@@ -49,12 +49,12 @@ func TestReadLinuxProcessGroupCountersRejectsMissingGroup(t *testing.T) {
 	}
 }
 
-func TestReadSiteProcessCountersFallsBackToLeaderWhenProcEnumerationFails(t *testing.T) {
+func TestReadSiteProcessCountersFallsBackToLeaderWhenGroupScanFails(t *testing.T) {
 	root := t.TempDir()
 	pid := 4321
 	writeTestProcStat(t, root, pid, pid, "site app", 17, 8, 12)
 
-	got, err := readSiteProcessCounters(root, pid, pid)
+	got, err := readSiteProcessCounters(root, pid, pid+1)
 	if err != nil {
 		t.Fatalf("read site process counters: %v", err)
 	}
