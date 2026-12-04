@@ -903,3 +903,13 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Failure to save the optional restart policy is now reported as a deployment output / Agent log warning without changing the successful health result of the activated release.
 - Added a regression test proving that startup recovery removes a committed deployment journal.
 - Changes are on main. CI verification is pending; no DEB packaging workflow or production deployment was started. Physical Android/Termux Git deployment verification remains open.
+
+
+## 2026-12-04 — Specify the future Multi-Control Plane cluster
+
+- Recorded the target of one logical Yevqo Control Panel served by multiple owner-operated Android/Termux Control Plane nodes.
+- Added a dedicated cluster design covering stable cluster/node identities, quorum-backed leader election, fencing against stale leaders, replicated command ordering, data ownership boundaries, idempotent task leases, authenticated node joining, split-brain behavior, schema compatibility and phased rollout.
+- Clarified the key safety rule for a three-voter cluster: two communicating voters may continue writes after one node is lost; a lone minority node must become read-only for cluster writes. "All phones can independently accept writes" is explicitly prohibited.
+- Documented that the current application is still single-node: one local MariaDB, in-process WebSocket hub and in-process scheduler. Existing MariaDB data files must not be copied or opened as three writable independent databases. Customer workload Agents are not Control Plane voters.
+- Updated docs/architecture.md to distinguish the implemented single-node release from the future cluster target.
+- This is architecture/documentation work only. No cluster code, database migration, production config or device data was changed. CI verification is pending; no DEB packaging/build workflow was started. The consensus implementation choice remains unapproved until an Android ARM64/Termux prototype and resource/fault tests validate it.
