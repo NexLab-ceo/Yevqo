@@ -1,6 +1,7 @@
 package trust
 
 import (
+	"bytes"
 	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
@@ -62,7 +63,7 @@ func readKeyPair(path string) (ed25519.PublicKey, ed25519.PrivateKey, error) {
 	priv, err := base64.StdEncoding.DecodeString(document.Private)
 	if err != nil || len(priv) != ed25519.PrivateKeySize { return nil, nil, errors.New("invalid Yevqo signing private key") }
 	derived := ed25519.PrivateKey(priv).Public().(ed25519.PublicKey)
-	if !ed25519.PublicKey(pub).Equal(derived) { return nil, nil, errors.New("Yevqo signing key pair does not match") }
+	if !bytes.Equal(pub, derived) { return nil, nil, errors.New("Yevqo signing key pair does not match") }
 	keyID, _ := KeyID(ed25519.PublicKey(pub))
 	if document.KeyID != keyID { return nil, nil, errors.New("Yevqo signing key ID does not match public key") }
 	return ed25519.PublicKey(append([]byte(nil), pub...)), ed25519.PrivateKey(append([]byte(nil), priv...)), nil
