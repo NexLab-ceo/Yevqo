@@ -15,7 +15,7 @@ func TestDeploymentStoredState(t *testing.T) {
 		"installing":"installing",
 		"building":"building",
 		"starting":"starting",
-		"healthy":"succeeded",
+		"healthy":"running",
 		"failed":"failed",
 		"cancelled":"cancelled",
 		"unknown":"running",
