@@ -966,3 +966,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 
 
 - Safety refinement: exit status 126 alone is not sufficient evidence of an exec permission failure because an application can intentionally return that status. The retry now also requires a captured `Permission denied`, `not executable` or `cannot execute` diagnostic (or a direct Go `EACCES`). Regression tests cover both the real permission case and the no-retry case for an ordinary exit 126. No blind retries of arbitrary failed commands are intended.
+
+
+## 2026-12-04 — Keep deployment history and long-running Deploy commands accurate
+
+- Continued the Deploy path audit after strict Agent confirmation checks.
+- Agent progress state `healthy` is no longer treated as terminal success in project history. Only the final Control Plane RPC response, after PID/port/commit validation, marks the run `succeeded`. The synchronous site-command route also finalizes the event-created history row as succeeded/failed after validation.
+- Raised the synchronous Deploy/Rebuild WebSocket command deadline from 25 minutes to 3 hours. The previous deadline was shorter than the supported 30-minute clone + 120-minute build configuration and could cancel valid long builds.
+- Added/updated state-mapping regression coverage. CI verification is pending. No customer site deployment or production database operation was executed.
