@@ -940,9 +940,9 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - These primitives are not yet integrated into the live WebSocket protocol. Until Control Plane signing, Agent key pinning, signature verification and replay acceptance are wired into the authenticated session, production commands remain protected by the existing TLS/authentication/authorization path, not by Yevqo command signatures. CI for the complete current HEAD must pass. No device, release, DEB package, DB migration or production service was changed.
 
 
-## 2026-12-04 — Report scheduled command exit failures correctly
+## 2026-12-04 — Correct scheduled command success reporting
 
-- Audited Agent command result semantics and found that `run_scheduled_task` returned `Ok: true` even when the executed shell command exited non-zero. The UI/Control Plane could therefore mark a failed command as completed.
-- The Agent now treats every non-zero exit status, timeout (124) or cancellation (130) as a failed command result. The bounded command output is retained in the failure message for diagnosis.
+- Audited Agent command result semantics and found that `run_scheduled_task` returned `Ok: true` even when the shell command exited non-zero. The Control Plane separately inspected the exit code, but the command protocol itself incorrectly reported success.
+- The Agent now sets `Result.Ok` from the actual exit code while preserving the structured exit code, duration and bounded stdout/stderr payload. The Control Plane now reads that payload even when `Ok=false`, so failed command output remains available in task history and notifications.
 - Added regression tests for non-zero exit status/output and successful zero exit.
 - Changes are on `main`. Full CI verification is required; no DEB packaging, production deployment, database migration or device operation was started.
