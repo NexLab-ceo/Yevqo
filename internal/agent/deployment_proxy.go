@@ -312,7 +312,10 @@ func (m *ProcessManager) activateBlueGreenRelease(ctx context.Context, tx deploy
 		return 0, fmt.Errorf("release commit failed; previous release restored: %w", err)
 	}
 	if err := m.removeDeploymentTransaction(tx.SiteID); err != nil {
-		return 0, fmt.Errorf("release committed but recovery journal cleanup failed: %w", err)
+		// The committed marker is durable: the release is already active and
+		// startup recovery will retry journal cleanup. Do not report a healthy
+		// deployment as failed solely because this best-effort cleanup failed.
+		m.emitProcessLog(tx.SiteID, fmt.Sprintf("release %s is active; recovery journal cleanup will be retried on Agent restart: %v", tx.CandidateCommit, err))
 	}
 	return pid, nil
 }
