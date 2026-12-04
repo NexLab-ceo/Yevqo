@@ -1001,11 +1001,13 @@ func (s *Server) handleSiteByID(w http.ResponseWriter, r *http.Request) {
 					if in.Action == "rollback" { expectedCommit = in.ReleaseCommit }
 					confirmed, confirmErr := validateDeploymentConfirmation(result, expectedCommit, uint32(st.Port))
 					if confirmErr != nil {
+						_, _ = s.db.conn.ExecContext(r.Context(), `UPDATE project_deployment_runs SET status='failed',progress=0,message=?,finished_at=UTC_TIMESTAMP() WHERE device_id=? AND site_id=? AND status IN ('queued','running','preparing','cloning','installing','building','starting') ORDER BY id DESC LIMIT 1`, confirmErr.Error(), deviceID, siteID)
 						_ = s.db.Log(r.Context(), &shared.LogEntry{UserID:shared.PtrInt64(user.ID), DeviceID:shared.PtrInt64(deviceID), Action:"site_"+in.Action, Details:map[string]interface{}{"site_id":siteID,"ok":false,"error":confirmErr.Error()}, IP:clientIP(r)})
 						writeJSON(w,http.StatusOK,map[string]interface{}{"ok":false,"message":confirmErr.Error()})
 						return
 					}
 					started = confirmed
+					_, _ = s.db.conn.ExecContext(r.Context(), `UPDATE project_deployment_runs SET status='succeeded',progress=100,message='Deployment completed',commit_sha=?,finished_at=UTC_TIMESTAMP() WHERE device_id=? AND site_id=? AND status IN ('queued','running','preparing','cloning','installing','building','starting') ORDER BY id DESC LIMIT 1`, started.CommitHash, deviceID, siteID)
 				} else {
 					_ = shared.Unmarshal(result.Payload, &started)
 				}
