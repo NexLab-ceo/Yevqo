@@ -310,7 +310,7 @@ func runCommandOutputWithFallback(ctx context.Context, cmd *exec.Cmd) ([]byte, e
 
 func runCommandOutputWithFallbackUsing(ctx context.Context, cmd *exec.Cmd, fallbackShell string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
 	output, err := run(cmd)
-	if !errors.Is(err, syscall.EACCES) || fallbackShell == "" {
+	if (!errors.Is(err, syscall.EACCES) && !isShellExecPermissionDenied(err)) || fallbackShell == "" {
 		return output, err
 	}
 	args := []string{"-c", "exec \"$@\"", "yevqo-exec", cmd.Path}
@@ -339,7 +339,7 @@ func runCommandCombinedOutputWithFallback(ctx context.Context, cmd *exec.Cmd) ([
 
 func runCommandCombinedOutputWithFallbackUsing(ctx context.Context, cmd *exec.Cmd, fallbackShell string, run func(*exec.Cmd) ([]byte, error)) ([]byte, error) {
 	output, err := run(cmd)
-	if !errors.Is(err, syscall.EACCES) || fallbackShell == "" {
+	if (!errors.Is(err, syscall.EACCES) && !isShellExecPermissionDenied(err)) || fallbackShell == "" {
 		return output, err
 	}
 	args := []string{"-c", "exec \"$@\"", "yevqo-exec", cmd.Path}
@@ -1098,9 +1098,14 @@ func runGitCommandWithShell(ctx context.Context, dir string, env []string, prima
 }
 
 
-func isGitShellPermissionDenied(err error) bool {
+func isShellExecPermissionDenied(err error) bool {
 	var exitErr *exec.ExitError
 	return errors.As(err, &exitErr) && exitErr.ExitCode() == 126
+}
+
+// Keep the Git-specific name as a compatibility wrapper for existing tests.
+func isGitShellPermissionDenied(err error) bool {
+	return isShellExecPermissionDenied(err)
 }
 
 // gitRepositoryCommand marks only the generated staging repository as safe.
