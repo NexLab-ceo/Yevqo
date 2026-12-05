@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
 	"path/filepath"
 	"net/http"
 	"net/http/httptest"
@@ -15,17 +16,17 @@ import (
 )
 
 
-func newSignedTestClient(t *testing.T, handler *CommandHandler) (*Client, uint64) {
+func newSignedTestClient(t *testing.T, handler *CommandHandler) (*Client, ed25519.PrivateKey) {
  t.Helper()
  publicKey, privateKey, err := trust.GenerateKeyPair(); if err != nil { t.Fatal(err) }
  guard, err := trust.OpenReplayGuard(filepath.Join(t.TempDir(), "private", "replay.json")); if err != nil { t.Fatal(err) }
- return &Client{cfg:&Config{DeviceID:"test-device"}, handler:handler, commandResults:make(map[string]*commandExecution), commandPublicKey:publicKey, replayGuard:guard, testSigningPrivateKey:privateKey}, 0
+ return &Client{cfg:&Config{DeviceID:"test-device"}, handler:handler, commandResults:make(map[string]*commandExecution), commandPublicKey:publicKey, replayGuard:guard}, privateKey
 }
 
-func signedTestCommand(t *testing.T, client *Client, id, action string, payload []byte, sequence uint64) *shared.Command {
+func signedTestCommand(t *testing.T, client *Client, privateKey ed25519.PrivateKey, id, action string, payload []byte, sequence uint64) *shared.Command {
  t.Helper()
  now := time.Now().Unix()
- signed, err := trust.SignCommand(trust.SignedCommand{IssuerID:"test-control-plane",TargetID:client.cfg.DeviceID,CommandID:id,Sequence:sequence,IssuedAt:now,ExpiresAt:now+600,Action:action,Payload:payload},client.testSigningPrivateKey)
+ signed, err := trust.SignCommand(trust.SignedCommand{IssuerID:"test-control-plane",TargetID:client.cfg.DeviceID,CommandID:id,Sequence:sequence,IssuedAt:now,ExpiresAt:now+600,Action:action,Payload:payload},privateKey)
  if err != nil { t.Fatal(err) }
  return &shared.Command{Id:id,Action:action,Payload:payload,SignatureVersion:signed.Version,SigningKeyID:signed.KeyID,IssuerID:signed.IssuerID,TargetID:signed.TargetID,Sequence:signed.Sequence,IssuedAt:signed.IssuedAt,ExpiresAt:signed.ExpiresAt,Signature:signed.Signature}
 }
@@ -179,12 +180,12 @@ func TestEndedSessionIsRemovedFromInFlightCommandWaiters(t *testing.T) {
 
 func TestHandleCommandRegistersExecutionBeforeWritingAck(t *testing.T) {
 	clientWS, serverWS := testWebSocketPair(t)
-	client, _ := newSignedTestClient(t, NewCommandHandler(&Config{DataRoot:t.TempDir()}))
+	client, privateKey := newSignedTestClient(t, NewCommandHandler(&Config{DataRoot:t.TempDir()}))
 
 	// Hold the write lock so handleCommand cannot emit ACK yet. The command
 	// must already be present in the deduplication table while ACK is blocked.
 	client.writeMu.Lock()
-	command := signedTestCommand(t, client, "register-before-ack", "unknown_test_action", nil, 1)
+	command := signedTestCommand(t, client, privateKey, "register-before-ack", "unknown_test_action", nil, 1)
 	done := make(chan struct{})
 	go func() {
 		client.handleCommand(context.Background(), clientWS, command)
@@ -230,8 +231,8 @@ func TestHandleCommandRegistersExecutionBeforeWritingAck(t *testing.T) {
 
 func TestCommandHandlerPanicReturnsResultWithoutCrashingSession(t *testing.T) {
 	clientWS, serverWS := testWebSocketPair(t)
-	client, _ := newSignedTestClient(t, &CommandHandler{})
-	command := signedTestCommand(t, client, "panic-command", "start_site", []byte("{}"), 1)
+	client, privateKey := newSignedTestClient(t, &CommandHandler{})
+	command := signedTestCommand(t, client, privateKey, "panic-command", "start_site", []byte("{}"), 1)
 
 	done := make(chan struct{})
 	go func() {
@@ -275,7 +276,7 @@ func TestCommandHandlerPanicReturnsResultWithoutCrashingSession(t *testing.T) {
 
 	// A later command must still be processed over the same WebSocket session.
 	client.handler = NewCommandHandler(&Config{DataRoot: t.TempDir()})
-	nextCommand := signedTestCommand(t, client, "after-panic", "unknown_test_action", nil, 2)
+	nextCommand := signedTestCommand(t, client, privateKey, "after-panic", "unknown_test_action", nil, 2)
 	nextDone := make(chan struct{})
 	go func() {
 		client.handleCommand(context.Background(), clientWS, nextCommand)
