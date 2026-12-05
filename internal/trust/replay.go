@@ -61,6 +61,11 @@ func (g *ReplayGuard) Accept(command SignedCommand) error {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	state := g.doc.Keys[key]
+	if command.Sequence == state.LastSequence && len(state.CommandIDs) > 0 && state.CommandIDs[len(state.CommandIDs)-1] == command.CommandID {
+		// An exact signed retransmission is safe: the Agent's in-memory command
+		// deduplicator will ACK it without executing it a second time.
+		return nil
+	}
 	if command.Sequence <= state.LastSequence { return errors.New("signed command sequence has already been accepted") }
 	for _, id := range state.CommandIDs {
 		if id == command.CommandID { return errors.New("signed command ID has already been accepted") }
