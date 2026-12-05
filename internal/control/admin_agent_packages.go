@@ -199,7 +199,7 @@ func (s *Server) handleAgentPackageUpdates(w http.ResponseWriter, r *http.Reques
 	if err != nil { apiError(w, shared.ErrInternal("could not read Agent package metadata")); return }
 	if manifest != nil {
 		if err := trust.VerifyReleaseManifest(manifest.trustManifest(), s.agentReleaseSigningPublicKey); err != nil {
-			apiError(w, shared.ErrUnavailable("published Agent package signature is invalid; administrator must republish this package"))
+			apiError(w, shared.ErrBadGateway("published Agent package signature is invalid; administrator must republish this package"))
 			return
 		}
 	}
