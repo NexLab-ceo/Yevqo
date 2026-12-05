@@ -40,7 +40,7 @@ printf '%s' "$PUBLIC_B64" | base64 -d > "$TMP/public.raw" 2>/dev/null || fail "p
 ACTUAL_KEY_ID="$(sha256sum "$TMP/public.raw" | awk '{print substr($1,1,32)}')"
 [ "$ACTUAL_KEY_ID" = "$PINNED_ID" ] || fail "pinned key fingerprint does not match"
 {
-  printf '302a300506032b6570032100' | xxd -r -p
+  printf '\\060\\052\\060\\005\\006\\003\\053\\145\\160\\003\\041\\000'
   cat "$TMP/public.raw"
 } > "$TMP/public.der"
 openssl pkey -pubin -inform DER -in "$TMP/public.der" -out "$TMP/public.pem" >/dev/null 2>&1 || fail "could not load pinned Ed25519 public key"
