@@ -81,4 +81,3 @@ func ReleaseManifestDigest(m ReleaseManifest) string {
  return hex.EncodeToString(sum[:])
 }
 
-var _ = fmt.Sprintf
