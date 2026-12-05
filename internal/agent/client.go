@@ -4,6 +4,8 @@ package agent
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"crypto/tls"
 	"errors"
 	"fmt"
@@ -11,6 +13,8 @@ import (
 	"log"
 	"regexp"
 	"net/http"
+	"os"
+	"path/filepath"
 	"os/exec"
 	"runtime"
 	"sync"
@@ -19,6 +23,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"veltrix/internal/shared"
+	"veltrix/internal/trust"
 )
 
 func detectAgentCapabilities() []string {
@@ -70,6 +75,8 @@ type Client struct {
 	commandMu sync.Mutex
 	commandResults map[string]*commandExecution
 	commandOrder []string
+	commandPublicKey ed25519.PublicKey
+	replayGuard *trust.ReplayGuard
 }
 
 // NewClient создаёт клиент.
@@ -182,6 +189,13 @@ func (c *Client) Stop() {
 // CONNECT
 // ============================================================
 
+func agentTrustDir() string {
+	base, err := os.UserConfigDir()
+	if err != nil { return filepath.Join(os.TempDir(), "yevqo-private-unavailable") }
+	return filepath.Join(base, "yevqo", "agent")
+}
+
+
 func (c *Client) connect(ctx context.Context) error {
 	if c.cfg.ServerURL == "" {
 		return errors.New("server_url is empty (edit agent.json)")
@@ -242,7 +256,7 @@ func (c *Client) connect(ctx context.Context) error {
 			AgentVersion: Version,
 			Platform: runtime.GOOS,
 			Architecture: runtime.GOARCH,
-			Capabilities: detectAgentCapabilities(),
+			Capabilities: append(detectAgentCapabilities(), "command-signature-v1"),
 		},
 	}
 
@@ -278,6 +292,21 @@ func (c *Client) connect(ctx context.Context) error {
 	if !respEnv.AuthResp.Ok {
 		return fmt.Errorf("auth rejected: %s", respEnv.AuthResp.Message)
 	}
+
+	publicKeyBytes, err := base64.StdEncoding.DecodeString(respEnv.AuthResp.CommandSigningPublicKey)
+	if err != nil || len(publicKeyBytes) != ed25519.PublicKeySize {
+		return errors.New("Control Plane did not provide a valid command signing key")
+	}
+	publicKey := ed25519.PublicKey(publicKeyBytes)
+	keyID, err := trust.PinPublicKey(filepath.Join(agentTrustDir(), "control-plane-key.json"), publicKey)
+	if err != nil { return fmt.Errorf("verify Control Plane identity: %w", err) }
+	if respEnv.AuthResp.CommandSigningKeyID == "" || respEnv.AuthResp.CommandSigningKeyID != keyID {
+		return errors.New("Control Plane command signing key ID mismatch")
+	}
+	replayGuard, err := trust.OpenReplayGuard(filepath.Join(agentTrustDir(), "command-replay.json"))
+	if err != nil { return fmt.Errorf("open command replay protection: %w", err) }
+	c.commandPublicKey = publicKey
+	c.replayGuard = replayGuard
 
 	// The short deadline above is only for the authentication handshake.
 	// Restore the heartbeat deadline before the long-lived session starts.
@@ -494,6 +523,24 @@ func (c *Client) executeCommand(cmd *shared.Command) (result *shared.Result) {
 
 func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *shared.Command) {
 	if cmd == nil || cmd.Id == "" { return }
+	if len(c.commandPublicKey) != ed25519.PublicKeySize || c.replayGuard == nil {
+		log.Printf("reject unsigned command id=%s: command trust is not initialized", cmd.Id)
+		_ = ws.Close()
+		return
+	}
+	signed := trust.SignedCommand{Version:cmd.SignatureVersion, KeyID:cmd.SigningKeyID, IssuerID:cmd.IssuerID,
+		TargetID:cmd.TargetID, CommandID:cmd.Id, Sequence:cmd.Sequence, IssuedAt:cmd.IssuedAt,
+		ExpiresAt:cmd.ExpiresAt, Action:cmd.Action, Payload:cmd.Payload, Signature:cmd.Signature}
+	if err := trust.VerifyCommand(signed, c.commandPublicKey, c.cfg.DeviceID, time.Now()); err != nil {
+		log.Printf("reject command id=%s: signature verification failed: %v", cmd.Id, err)
+		_ = ws.Close()
+		return
+	}
+	if err := c.replayGuard.Accept(signed); err != nil {
+		log.Printf("reject command id=%s: replay protection failed: %v", cmd.Id, err)
+		_ = ws.Close()
+		return
+	}
 
 	// Register the command (or its replacement-session waiter) before ACK.
 	// Once the Control Plane receives ACK it will stop delivery retries, so
