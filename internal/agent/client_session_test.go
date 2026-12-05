@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"path/filepath"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -10,7 +11,24 @@ import (
 
 	"github.com/gorilla/websocket"
 	"veltrix/internal/shared"
+	"veltrix/internal/trust"
 )
+
+
+func newSignedTestClient(t *testing.T, handler *CommandHandler) (*Client, uint64) {
+ t.Helper()
+ publicKey, privateKey, err := trust.GenerateKeyPair(); if err != nil { t.Fatal(err) }
+ guard, err := trust.OpenReplayGuard(filepath.Join(t.TempDir(), "private", "replay.json")); if err != nil { t.Fatal(err) }
+ return &Client{cfg:&Config{DeviceID:"test-device"}, handler:handler, commandResults:make(map[string]*commandExecution), commandPublicKey:publicKey, replayGuard:guard, testSigningPrivateKey:privateKey}, 0
+}
+
+func signedTestCommand(t *testing.T, client *Client, id, action string, payload []byte, sequence uint64) *shared.Command {
+ t.Helper()
+ now := time.Now().Unix()
+ signed, err := trust.SignCommand(trust.SignedCommand{IssuerID:"test-control-plane",TargetID:client.cfg.DeviceID,CommandID:id,Sequence:sequence,IssuedAt:now,ExpiresAt:now+600,Action:action,Payload:payload},client.testSigningPrivateKey)
+ if err != nil { t.Fatal(err) }
+ return &shared.Command{Id:id,Action:action,Payload:payload,SignatureVersion:signed.Version,SigningKeyID:signed.KeyID,IssuerID:signed.IssuerID,TargetID:signed.TargetID,Sequence:signed.Sequence,IssuedAt:signed.IssuedAt,ExpiresAt:signed.ExpiresAt,Signature:signed.Signature}
+}
 
 func testWebSocketPair(t *testing.T) (*websocket.Conn, *websocket.Conn) {
 	t.Helper()
@@ -161,15 +179,12 @@ func TestEndedSessionIsRemovedFromInFlightCommandWaiters(t *testing.T) {
 
 func TestHandleCommandRegistersExecutionBeforeWritingAck(t *testing.T) {
 	clientWS, serverWS := testWebSocketPair(t)
-	client := &Client{
-		handler: NewCommandHandler(&Config{DataRoot: t.TempDir()}),
-		commandResults: make(map[string]*commandExecution),
-	}
+	client, _ := newSignedTestClient(t, NewCommandHandler(&Config{DataRoot:t.TempDir()}))
 
 	// Hold the write lock so handleCommand cannot emit ACK yet. The command
 	// must already be present in the deduplication table while ACK is blocked.
 	client.writeMu.Lock()
-	command := &shared.Command{Id: "register-before-ack", Action: "unknown_test_action"}
+	command := signedTestCommand(t, client, "register-before-ack", "unknown_test_action", nil, 1)
 	done := make(chan struct{})
 	go func() {
 		client.handleCommand(context.Background(), clientWS, command)
@@ -215,11 +230,8 @@ func TestHandleCommandRegistersExecutionBeforeWritingAck(t *testing.T) {
 
 func TestCommandHandlerPanicReturnsResultWithoutCrashingSession(t *testing.T) {
 	clientWS, serverWS := testWebSocketPair(t)
-	client := &Client{
-		handler:        &CommandHandler{},
-		commandResults: make(map[string]*commandExecution),
-	}
-	command := &shared.Command{Id: "panic-command", Action: "start_site", Payload: []byte("{}")}
+	client, _ := newSignedTestClient(t, &CommandHandler{})
+	command := signedTestCommand(t, client, "panic-command", "start_site", []byte("{}"), 1)
 
 	done := make(chan struct{})
 	go func() {
@@ -263,7 +275,7 @@ func TestCommandHandlerPanicReturnsResultWithoutCrashingSession(t *testing.T) {
 
 	// A later command must still be processed over the same WebSocket session.
 	client.handler = NewCommandHandler(&Config{DataRoot: t.TempDir()})
-	nextCommand := &shared.Command{Id: "after-panic", Action: "unknown_test_action"}
+	nextCommand := signedTestCommand(t, client, "after-panic", "unknown_test_action", nil, 2)
 	nextDone := make(chan struct{})
 	go func() {
 		client.handleCommand(context.Background(), clientWS, nextCommand)
