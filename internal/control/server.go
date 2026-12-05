@@ -4,6 +4,7 @@ package control
 
 import (
 	"bufio"
+	"crypto/ed25519"
 	"context"
 	"fmt"
 	"log"
@@ -13,6 +14,8 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+
+	"veltrix/internal/trust"
 )
 
 // Config — настройки сервера (из config.json).
@@ -33,6 +36,9 @@ type Server struct {
 	logStreams    *logStreamHub
 	adminUsername string
 	credentialKey []byte
+	commandSigningPublicKey ed25519.PublicKey
+	commandSigningPrivateKey ed25519.PrivateKey
+	commandSequence *trust.SequenceCounter
 	schedulerStop chan struct{}
 	schedulerDone chan struct{}
 	mux           *http.ServeMux
@@ -48,6 +54,14 @@ func NewServer(cfg Config) (*Server, error) {
 
 	credentialKey, err := loadCredentialKey(cfg.DataRoot)
 	if err != nil { return nil, fmt.Errorf("load database credential key: %w", err) }
+
+	privateConfigDir, err := os.UserConfigDir()
+	if err != nil { return nil, fmt.Errorf("resolve private Control Plane config directory: %w", err) }
+	trustDir := filepath.Join(privateConfigDir, "yevqo", "control")
+	signingPublicKey, signingPrivateKey, err := trust.LoadOrCreateKeyPair(filepath.Join(trustDir, "command-signing.json"))
+	if err != nil { return nil, fmt.Errorf("load Control Plane command signing key: %w", err) }
+	commandSequence, err := trust.OpenSequenceCounter(filepath.Join(trustDir, "command-sequence.json"))
+	if err != nil { return nil, fmt.Errorf("load Control Plane command sequence: %w", err) }
 
 	// Создаём собственную базу Control Plane, если она ещё не существует.
 	// MariaDB уже запущена установщиком; локальный root доступ используется
@@ -100,6 +114,9 @@ func NewServer(cfg Config) (*Server, error) {
 		logStreams:    newLogStreamHub(),
 		adminUsername: cfg.AdminUsername,
 		credentialKey: credentialKey,
+		commandSigningPublicKey: signingPublicKey,
+		commandSigningPrivateKey: signingPrivateKey,
+		commandSequence: commandSequence,
 		mux:           http.NewServeMux(),
 		startedAt:     time.Now(),
 	}
