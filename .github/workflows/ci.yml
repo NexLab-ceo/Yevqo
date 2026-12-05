@@ -17,6 +17,8 @@ jobs:
         with:
           go-version: '1.22'
           cache: true
+      - name: Validate installer shell syntax
+        run: bash -n packaging/install-agent.sh scripts/verify-agent-release.sh
       - name: Test Go packages
         run: go test ./...
       - name: Cross-compile Android arm64 binaries
