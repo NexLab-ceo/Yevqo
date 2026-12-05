@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"veltrix/internal/shared"
+	"veltrix/internal/trust"
 )
 
 const maxAgentPackageUpload = 90 << 20
@@ -26,12 +27,21 @@ var agentPackageVersionPattern = regexp.MustCompile("^[0-9][A-Za-z0-9.+:~_-]{0,6
 var agentPackageFilenamePattern = regexp.MustCompile("^yevqo_[0-9][A-Za-z0-9.+:~_-]{0,63}_aarch64[.]deb$")
 
 type agentPackageManifest struct {
-	Version     string    `json:"version"`
-	Filename    string    `json:"filename"`
-	SHA256      string    `json:"sha256"`
-	Size        int64     `json:"size"`
-	PublishedAt time.Time `json:"published_at"`
-	DownloadURL string    `json:"download_url"`
+	Product      string    `json:"product"`
+	Version      string    `json:"version"`
+	Filename     string    `json:"filename"`
+	Architecture string    `json:"architecture"`
+	SHA256       string    `json:"sha256"`
+	Size         int64     `json:"size"`
+	PublishedAt  time.Time `json:"published_at"`
+	KeyID        string    `json:"key_id"`
+	Signature    []byte    `json:"signature"`
+	DownloadURL  string    `json:"download_url"`
+}
+
+func (m agentPackageManifest) trustManifest() trust.ReleaseManifest {
+	return trust.ReleaseManifest{Product:m.Product, Version:m.Version, Filename:m.Filename, Architecture:m.Architecture,
+		SHA256:m.SHA256, Size:m.Size, PublishedAt:m.PublishedAt, KeyID:m.KeyID, Signature:m.Signature}
 }
 
 func (s *Server) agentPackageDir() string {
@@ -123,7 +133,17 @@ func (s *Server) handleAdminAgentPackageUpload(w http.ResponseWriter, r *http.Re
 			return
 		}
 		if err := os.Rename(tmpName, finalPath); err != nil { apiError(w, shared.ErrInternal("could not publish Agent package file")); return }
-		published := agentPackageManifest{Version: version, Filename: filename, SHA256: checksum, Size: size, PublishedAt: time.Now().UTC(), DownloadURL: "/updates/agent/" + filename}
+		publishedAt := time.Now().UTC()
+		signed, err := trust.SignReleaseManifest(trust.ReleaseManifest{
+			Product:"yevqo-agent", Version:version, Filename:filename, Architecture:"aarch64",
+			SHA256:checksum, Size:size, PublishedAt:publishedAt,
+		}, s.agentReleaseSigningPrivateKey)
+		if err != nil { _ = os.Remove(finalPath); apiError(w, shared.ErrInternal("could not sign Agent release metadata")); return }
+		published := agentPackageManifest{
+			Product:signed.Product, Version:signed.Version, Filename:signed.Filename, Architecture:signed.Architecture,
+			SHA256:signed.SHA256, Size:signed.Size, PublishedAt:signed.PublishedAt, KeyID:signed.KeyID,
+			Signature:signed.Signature, DownloadURL:"/updates/agent/" + filename,
+		}
 		data, err := json.MarshalIndent(published, "", "  ")
 		if err != nil { _ = os.Remove(finalPath); apiError(w, shared.ErrInternal("could not encode Agent package metadata")); return }
 		metaTmp, err := os.CreateTemp(dir, ".latest-*.json")
@@ -177,6 +197,12 @@ func (s *Server) handleAgentPackageUpdates(w http.ResponseWriter, r *http.Reques
 	dir := s.agentPackageDir()
 	manifest, err := readAgentPackageManifest(dir)
 	if err != nil { apiError(w, shared.ErrInternal("could not read Agent package metadata")); return }
+	if manifest != nil {
+		if err := trust.VerifyReleaseManifest(manifest.trustManifest(), s.agentReleaseSigningPublicKey); err != nil {
+			apiError(w, shared.ErrUnavailable("published Agent package signature is invalid; administrator must republish this package"))
+			return
+		}
+	}
 	name := strings.TrimPrefix(r.URL.Path, "/updates/agent/")
 	if name == "SHA256SUMS" {
 		if manifest == nil { http.NotFound(w, r); return }
