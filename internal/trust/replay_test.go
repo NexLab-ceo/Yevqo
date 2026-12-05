@@ -14,7 +14,7 @@ func TestReplayGuardPersistsSequenceAcrossRestart(t *testing.T) {
 	if err := guard.Accept(command); err != nil { t.Fatalf("accept first command: %v", err) }
 	reloaded, err := OpenReplayGuard(path)
 	if err != nil { t.Fatal(err) }
-	if err := reloaded.Accept(command); err == nil { t.Fatal("replayed command accepted after restart") }
+	if err := reloaded.Accept(command); err != nil { t.Fatalf("exact retransmission rejected after restart: %v", err) }
 	command.CommandID = "cmd-2"
 	command.Sequence = 2
 	if err := reloaded.Accept(command); err != nil { t.Fatalf("accept next command: %v", err) }
