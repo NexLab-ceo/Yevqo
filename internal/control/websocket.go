@@ -125,6 +125,7 @@ type AgentConn struct {
 	db        *DB
 	signingPublicKey ed25519.PublicKey
 	signingPrivateKey ed25519.PrivateKey
+	releaseSigningPublicKey ed25519.PublicKey
 	sequence *trust.SequenceCounter
 }
 
@@ -144,6 +145,7 @@ func (srv *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		db:      srv.db,
 		signingPublicKey: srv.commandSigningPublicKey,
 		signingPrivateKey: srv.commandSigningPrivateKey,
+		releaseSigningPublicKey: srv.agentReleaseSigningPublicKey,
 		sequence: srv.commandSequence,
 	}
 
@@ -311,6 +313,8 @@ func (c *AgentConn) handleAuth(srv *Server, req *shared.AuthRequest) {
 			UserId:  user.ID,
 			CommandSigningKeyID: func() string { id, _ := trust.KeyID(c.signingPublicKey); return id }(),
 			CommandSigningPublicKey: base64.StdEncoding.EncodeToString(c.signingPublicKey),
+			AgentReleaseSigningKeyID: func() string { id, _ := trust.KeyID(c.releaseSigningPublicKey); return id }(),
+			AgentReleaseSigningPublicKey: base64.StdEncoding.EncodeToString(c.releaseSigningPublicKey),
 		},
 	}
 	b, _ := shared.Marshal(resp)
