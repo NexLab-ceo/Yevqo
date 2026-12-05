@@ -3,6 +3,7 @@ package control
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"veltrix/internal/shared"
+	"veltrix/internal/trust"
 )
 
 const devicePairingTTL = 10 * time.Minute
@@ -99,7 +101,8 @@ func (s *Server) handleCreateDevicePairing(w http.ResponseWriter, r *http.Reques
 	if err := s.db.CreateDevicePairingCode(r.Context(),user.ID,code,expires); err != nil {
 		apiError(w,shared.ErrInternal("could not create pairing code")); return
 	}
-	command := "curl -fsSL https://yevqo.cc.cd/install.sh | bash -s -- " + code
+	command, err := agentPairingInstallCommand(code, s.agentReleaseSigningPublicKey)
+	if err != nil { apiError(w, shared.ErrInternal("could not prepare trusted Agent installer")); return }
 	_ = s.db.Log(r.Context(),&shared.LogEntry{UserID:shared.PtrInt64(user.ID),Action:"device_pairing_code_created",Details:map[string]interface{}{"expires_in_seconds":int(devicePairingTTL.Seconds())},IP:clientIP(r)})
 	writeJSON(w,http.StatusCreated,map[string]interface{}{"ok":true,"code":code,"expires_at":expires.Format(time.RFC3339),"command":command})
 }
@@ -121,4 +124,26 @@ func (s *Server) handleClaimDevicePairing(w http.ResponseWriter, r *http.Request
 		return
 	}
 	writeJSON(w,http.StatusOK,map[string]interface{}{"ok":true,"token":token,"user_id":userID,"message":"Device credential issued. The pairing code is now consumed."})
+}
+
+
+// agentPairingInstallCommand embeds the release public key obtained from the
+// authenticated Control Plane session into the one-time pairing command. Both
+// values are restricted to shell-safe alphabets before being placed in the
+// command, so the public installer can pass the pin to the packaged installer.
+func agentPairingInstallCommand(code string, publicKey []byte) (string, error) {
+	if len(code) != 48 {
+		return "", errors.New("invalid pairing code")
+	}
+	for _, r := range code {
+		if !(r >= '0' && r <= '9' || r >= 'a' && r <= 'f') {
+			return "", errors.New("invalid pairing code")
+		}
+	}
+	keyID, err := trust.KeyID(publicKey)
+	if err != nil { return "", err }
+	publicKeyBase64 := base64.StdEncoding.EncodeToString(publicKey)
+	command := "curl -fsSL https://yevqo.cc.cd/install.sh | env YEVQO_RELEASE_KEY_ID=" + keyID +
+		" YEVQO_RELEASE_PUBLIC_KEY=" + publicKeyBase64 + " bash -s -- " + code
+	return command, nil
 }
