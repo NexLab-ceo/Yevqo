@@ -27,7 +27,7 @@ printf '==> Installing required Termux packages\n'
 termux_pkg update -y
 termux_pkg install -y ca-certificates curl jq coreutils dpkg php git openssl termux-services
 if [ ! -w /sdcard ] && command -v termux-setup-storage >/dev/null 2>&1; then
-  printf '==> Requesting Android shared-storage permission\\n'
+  printf '==> Requesting Android shared-storage permission\n'
   termux-setup-storage || true
   for attempt in 1 2 3 4 5 6 7 8 9 10; do
     [ -w /sdcard ] && break
@@ -85,13 +85,13 @@ printf '%s' "$RELEASE_PUBLIC_B64" | base64 -d > "$TMP/release-public.raw" 2>/dev
 ACTUAL_KEY_ID="$(sha256sum "$TMP/release-public.raw" | awk '{print substr($1,1,32)}')"
 [ "$ACTUAL_KEY_ID" = "$RELEASE_KEY_ID" ] || fail "Release signing key fingerprint mismatch."
 {
-  printf '\\060\\052\\060\\005\\006\\003\\053\\145\\160\\003\\041\\000'
+  printf '\060\052\060\005\006\003\053\145\160\003\041\000'
   cat "$TMP/release-public.raw"
 } > "$TMP/release-public.der"
 openssl pkey -pubin -inform DER -in "$TMP/release-public.der" -out "$TMP/release-public.pem" >/dev/null 2>&1 || fail "Could not load pinned Ed25519 public key."
 printf '%s' "$SIGNATURE" | base64 -d > "$TMP/release-signature.bin" 2>/dev/null || fail "Agent release signature is malformed."
 {
-  printf 'yevqo:agent-release:v1\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n%s\\n' \\
+  printf 'yevqo:agent-release:v1\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \\
     "$PRODUCT" "$VERSION" "$ASSET" "$ARCH" "$EXPECTED" "$SIZE" "$PUBLISHED" "$KEY_ID"
 } > "$TMP/release-manifest.canonical"
 openssl pkeyutl -verify -pubin -inkey "$TMP/release-public.pem" -rawin -in "$TMP/release-manifest.canonical" -sigfile "$TMP/release-signature.bin" >/dev/null 2>&1 || fail "Agent release Ed25519 signature verification failed."
