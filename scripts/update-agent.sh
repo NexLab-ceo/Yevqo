@@ -29,12 +29,17 @@ else
 fi
 
 CURRENT="$(dpkg-query -W -f='${Version}' "$PACKAGE" 2>/dev/null || true)"
+TRUST_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/yevqo/agent"
+PINNED_RELEASE_KEY="$TRUST_DIR/agent-release-key.json"
+VERIFIER="$PREFIX/bin/yevqo-verify-release"
+[ -x "$VERIFIER" ] || { echo "Signed release verifier is missing; reinstall a current Yevqo Agent package." >&2; exit 1; }
+[ -s "$PINNED_RELEASE_KEY" ] || { echo "Agent has not pinned its Control Plane release key yet; connect it before updating." >&2; exit 1; }
+command -v openssl >/dev/null 2>&1 || { echo "Install openssl before verifying signed Agent updates." >&2; exit 1; }
+
 curl -fsSL --connect-timeout 20 --max-time 60 --retry 3 "$BASE/updates/agent/latest.json" -o "$TMP/latest.json"
 LATEST="$(jq -er '.version' "$TMP/latest.json")"
 ASSET="$(jq -er '.filename' "$TMP/latest.json")"
-EXPECTED="$(jq -er '.sha256' "$TMP/latest.json")"
 case "$ASSET" in yevqo_*_aarch64.deb) ;; *) echo "Invalid Agent package filename from update server" >&2; exit 1 ;; esac
-printf '%s' "$EXPECTED" | grep -Eq '^[0-9a-f]{64}$' || { echo "Invalid package checksum metadata" >&2; exit 1; }
 
 if [ -n "$CURRENT" ] && dpkg --compare-versions "$LATEST" le "$CURRENT"; then
   echo "Yevqo Agent is up to date ($CURRENT)."
@@ -42,11 +47,7 @@ if [ -n "$CURRENT" ] && dpkg --compare-versions "$LATEST" le "$CURRENT"; then
 fi
 
 curl -fL --connect-timeout 20 --max-time 600 --retry 3 --progress-bar "$BASE/updates/agent/$ASSET" -o "$TMP/$ASSET"
-ACTUAL="$(sha256sum "$TMP/$ASSET" | awk '{ print $1 }')"
-[ "$EXPECTED" = "$ACTUAL" ] || { echo "Yevqo Agent package checksum verification failed" >&2; exit 1; }
-dpkg-deb --field "$TMP/$ASSET" Package | grep -Fx "$PACKAGE" >/dev/null
-dpkg-deb --field "$TMP/$ASSET" Architecture | grep -Fx aarch64 >/dev/null
-dpkg-deb --field "$TMP/$ASSET" Version | grep -Fx "$LATEST" >/dev/null
+"$VERIFIER" "$TMP/latest.json" "$TMP/$ASSET" "$PINNED_RELEASE_KEY"
 
 echo "Installing Yevqo Agent $LATEST (current: ${CURRENT:-not registered})"
 YEVQO_NONINTERACTIVE=1 dpkg -i "$TMP/$ASSET"
