@@ -38,6 +38,8 @@ type Server struct {
 	credentialKey []byte
 	commandSigningPublicKey ed25519.PublicKey
 	commandSigningPrivateKey ed25519.PrivateKey
+	agentReleaseSigningPublicKey ed25519.PublicKey
+	agentReleaseSigningPrivateKey ed25519.PrivateKey
 	commandSequence *trust.SequenceCounter
 	schedulerStop chan struct{}
 	schedulerDone chan struct{}
@@ -62,6 +64,9 @@ func NewServer(cfg Config) (*Server, error) {
 	if err != nil { return nil, fmt.Errorf("load Control Plane command signing key: %w", err) }
 	commandSequence, err := trust.OpenSequenceCounter(filepath.Join(trustDir, "command-sequence.json"))
 	if err != nil { return nil, fmt.Errorf("load Control Plane command sequence: %w", err) }
+
+	releaseSigningPublicKey, releaseSigningPrivateKey, err := trust.LoadOrCreateKeyPair(filepath.Join(trustDir, "agent-release-signing.json"))
+	if err != nil { return nil, fmt.Errorf("load Agent release signing key: %w", err) }
 
 	// Создаём собственную базу Control Plane, если она ещё не существует.
 	// MariaDB уже запущена установщиком; локальный root доступ используется
@@ -116,6 +121,8 @@ func NewServer(cfg Config) (*Server, error) {
 		credentialKey: credentialKey,
 		commandSigningPublicKey: signingPublicKey,
 		commandSigningPrivateKey: signingPrivateKey,
+		agentReleaseSigningPublicKey: releaseSigningPublicKey,
+		agentReleaseSigningPrivateKey: releaseSigningPrivateKey,
 		commandSequence: commandSequence,
 		mux:           http.NewServeMux(),
 		startedAt:     time.Now(),
