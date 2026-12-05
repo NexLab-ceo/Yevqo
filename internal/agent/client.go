@@ -538,23 +538,28 @@ func (c *Client) handleCommand(ctx context.Context, ws *websocket.Conn, cmd *sha
 		_ = ws.Close()
 		return
 	}
-	if err := c.replayGuard.Accept(signed); err != nil {
-		log.Printf("reject command id=%s: replay protection failed: %v", cmd.Id, err)
-		_ = ws.Close()
-		return
-	}
-
-	// Register the command (or its replacement-session waiter) before ACK.
-	// Once the Control Plane receives ACK it will stop delivery retries, so
-	// the deduplication state must already exist at that point.
+	// Register the command before touching replay state. A retransmission on
+	// this live process is handled by the in-memory deduplicator; after a process
+	// restart, the durable replay guard rejects it and prevents re-execution.
 	execution, shouldExecute, cachedResult := c.beginCommand(cmd.Id, ws)
-	if err := c.sendEnvelope(ws, &shared.Envelope{Ack:&shared.CommandAck{Id:cmd.Id}}); err != nil {
-		log.Printf("write command ack id=%s: %v", cmd.Id, err)
-	}
-
 	if !shouldExecute {
+		if err := c.sendEnvelope(ws, &shared.Envelope{Ack:&shared.CommandAck{Id:cmd.Id}}); err != nil {
+			log.Printf("write duplicate command ack id=%s: %v", cmd.Id, err)
+		}
 		if cachedResult != nil { c.sendCommandResult(ws, cachedResult) }
 		return
+	}
+	if err := c.replayGuard.Accept(signed); err != nil {
+		log.Printf("reject command id=%s: replay protection failed: %v", cmd.Id, err)
+		result := &shared.Result{Id:cmd.Id, Ok:false, Message:"Command replay rejected; it will not be executed", ErrorCode:"command_replay"}
+		waiters := c.completeCommand(execution, result)
+		c.sendCommandResult(ws, result)
+		for waiter := range waiters { c.sendCommandResult(waiter, result) }
+		return
+	}
+	// ACK is sent only after the replay watermark is durably persisted.
+	if err := c.sendEnvelope(ws, &shared.Envelope{Ack:&shared.CommandAck{Id:cmd.Id}}); err != nil {
+		log.Printf("write command ack id=%s: %v", cmd.Id, err)
 	}
 
 	result := c.executeCommand(cmd)
