@@ -37,11 +37,14 @@ fi
 [ -w /sdcard ] || fail "Grant Termux shared-storage access with termux-setup-storage, then run a fresh pairing command."
 command -v dpkg-deb >/dev/null 2>&1 || fail "Termux dpkg is unavailable."
 
-printf '==> Resolving the published Yevqo Agent package\n'
-curl -fL --connect-timeout 20 --max-time 60 --retry 3 "$UPDATE_BASE/release-key.json" -o "$TMP/release-key.json"
-RELEASE_KEY_ID="$(jq -er '.key_id' "$TMP/release-key.json")" || fail "Release signing key metadata is invalid."
-RELEASE_PUBLIC_B64="$(jq -er '.public_key' "$TMP/release-key.json")" || fail "Release signing public key is missing."
-[ "$(jq -er '.version' "$TMP/release-key.json")" = "1" ] || fail "Unsupported release signing key format."
+printf '==> Verifying the release key supplied by the authenticated pairing command\n'
+RELEASE_KEY_ID="${YEVQO_RELEASE_KEY_ID:-}"
+RELEASE_PUBLIC_B64="${YEVQO_RELEASE_PUBLIC_KEY:-}"
+[ -n "$RELEASE_KEY_ID" ] && [ -n "$RELEASE_PUBLIC_B64" ] || fail "Trusted release key is missing. Generate a fresh pairing command from Yevqo."
+printf '%s' "$RELEASE_PUBLIC_B64" | base64 -d > "$TMP/release-public.raw" 2>/dev/null || fail "Release signing public key is malformed."
+[ "$(wc -c < "$TMP/release-public.raw" | tr -d ' ')" = "32" ] || fail "Release signing public key has the wrong length."
+ACTUAL_KEY_ID="$(sha256sum "$TMP/release-public.raw" | awk '{print substr($1,1,32)}')"
+[ "$ACTUAL_KEY_ID" = "$RELEASE_KEY_ID" ] || fail "Release signing key fingerprint mismatch."
 TRUST_DIR="$HOME/.config/yevqo/agent"
 PINNED_KEY="$TRUST_DIR/agent-release-key.json"
 mkdir -p "$TRUST_DIR"
@@ -54,10 +57,11 @@ else
   ln "$TMP/new-pinned-key.json" "$PINNED_KEY" 2>/dev/null || {
     [ -e "$PINNED_KEY" ] || fail "Could not securely pin Agent release signing key."
     [ "$(jq -er '.key_id' "$PINNED_KEY")" = "$RELEASE_KEY_ID" ] || fail "Agent release signing key changed during enrollment."
-    [ "$(jq -er '.public_key' "$PINNED_KEY")" = "$RELEASE_PUBLIC_B64" ] || fail "Agent release signing key changed during enrollment."
+    [ "$(jq -er '.public_key' "$PINNED_KEY")" = "$RELEASE_PUBLIC_B64" ] || fail "Agent release signing public key changed during enrollment."
   }
   chmod 600 "$PINNED_KEY"
 fi
+unset YEVQO_RELEASE_KEY_ID YEVQO_RELEASE_PUBLIC_KEY
 
 curl -fL --connect-timeout 20 --max-time 60 --retry 3 "$UPDATE_BASE/latest.json" -o "$TMP/latest.json"
 VERSION="$(jq -er '.version' "$TMP/latest.json")" || fail "Published Agent version metadata is invalid."
