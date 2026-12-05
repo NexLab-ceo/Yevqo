@@ -4,6 +4,8 @@ package control
 
 import (
 	"context"
+	"crypto/ed25519"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"log"
@@ -15,6 +17,7 @@ import (
 
 	"github.com/gorilla/websocket"
 	"veltrix/internal/shared"
+	"veltrix/internal/trust"
 )
 
 const (
@@ -120,6 +123,9 @@ type AgentConn struct {
 	doneOnce  sync.Once
 	hub       *Hub
 	db        *DB
+	signingPublicKey ed25519.PublicKey
+	signingPrivateKey ed25519.PrivateKey
+	sequence *trust.SequenceCounter
 }
 
 func (srv *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
@@ -136,6 +142,9 @@ func (srv *Server) handleWebSocket(w http.ResponseWriter, r *http.Request) {
 		done:    make(chan struct{}),
 		hub:     srv.hub,
 		db:      srv.db,
+		signingPublicKey: srv.commandSigningPublicKey,
+		signingPrivateKey: srv.commandSigningPrivateKey,
+		sequence: srv.commandSequence,
 	}
 
 	go conn.writePump()
@@ -259,6 +268,11 @@ func (c *AgentConn) handleAuth(srv *Server, req *shared.AuthRequest) {
 		return
 	}
 
+	if !containsCapability(req.Capabilities, "command-signature-v1") {
+		c.sendAuthError("Agent update required: signed command protocol v1 is mandatory")
+		return
+	}
+
 	device := &shared.Device{
 		UserID:       user.ID,
 		DeviceID:     req.DeviceId,
@@ -295,10 +309,17 @@ func (c *AgentConn) handleAuth(srv *Server, req *shared.AuthRequest) {
 			Ok:      true,
 			Message: "welcome",
 			UserId:  user.ID,
+			CommandSigningKeyID: func() string { id, _ := trust.KeyID(c.signingPublicKey); return id }(),
+			CommandSigningPublicKey: base64.StdEncoding.EncodeToString(c.signingPublicKey),
 		},
 	}
 	b, _ := shared.Marshal(resp)
 	c.send <- b
+}
+
+func containsCapability(capabilities []string, wanted string) bool {
+	for _, capability := range capabilities { if capability == wanted { return true } }
+	return false
 }
 
 func (c *AgentConn) sendAuthError(msg string) {
@@ -418,7 +439,27 @@ func (c *AgentConn) SendCommand(ctx context.Context, action string, payload inte
 		payloadBytes, err = shared.Marshal(payload)
 		if err != nil { return nil, fmt.Errorf("marshal payload: %w", err) }
 	}
-	msg, err := shared.Marshal(shared.Envelope{Command:&shared.Command{Id:cmdID, Action:action, Payload:payloadBytes, TraceID:systemRequestIDFromContext(ctx)}})
+	if c.Device == nil || len(c.signingPrivateKey) != ed25519.PrivateKeySize || c.sequence == nil {
+		return nil, fmt.Errorf("signed command identity is unavailable")
+	}
+	sequence, err := c.sequence.Next()
+	if err != nil { return nil, fmt.Errorf("allocate command sequence: %w", err) }
+	issuedAt := time.Now().Unix()
+	signed, err := trust.SignCommand(trust.SignedCommand{
+		IssuerID: fmt.Sprintf("control-plane:%d", c.Device.UserID),
+		TargetID: c.Device.DeviceID,
+		CommandID: cmdID,
+		Sequence: sequence,
+		IssuedAt: issuedAt,
+		ExpiresAt: issuedAt + 10*60,
+		Action: action,
+		Payload: payloadBytes,
+	}, c.signingPrivateKey)
+	if err != nil { return nil, fmt.Errorf("sign command: %w", err) }
+	command := &shared.Command{Id:cmdID, Action:action, Payload:payloadBytes, TraceID:systemRequestIDFromContext(ctx),
+		SignatureVersion:signed.Version, SigningKeyID:signed.KeyID, IssuerID:signed.IssuerID, TargetID:signed.TargetID,
+		Sequence:signed.Sequence, IssuedAt:signed.IssuedAt, ExpiresAt:signed.ExpiresAt, Signature:signed.Signature}
+	msg, err := shared.Marshal(shared.Envelope{Command:command})
 	if err != nil { return nil, fmt.Errorf("marshal envelope: %w", err) }
 	commandTimeout := wsCommandTimeout
 	if action == "build_site" || action == "deploy" || action == "rebuild" || action == "rollback_site_release" { commandTimeout = 3 * time.Hour }
