@@ -189,10 +189,10 @@ func (c *Client) Stop() {
 // CONNECT
 // ============================================================
 
-func agentTrustDir() string {
+func agentTrustDir() (string, error) {
 	base, err := os.UserConfigDir()
-	if err != nil { return filepath.Join(os.TempDir(), "yevqo-private-unavailable") }
-	return filepath.Join(base, "yevqo", "agent")
+	if err != nil { return "", err }
+	return filepath.Join(base, "yevqo", "agent"), nil
 }
 
 
@@ -293,17 +293,19 @@ func (c *Client) connect(ctx context.Context) error {
 		return fmt.Errorf("auth rejected: %s", respEnv.AuthResp.Message)
 	}
 
+	trustDir, err := agentTrustDir()
+	if err != nil { return fmt.Errorf("resolve private Agent trust directory: %w", err) }
 	publicKeyBytes, err := base64.StdEncoding.DecodeString(respEnv.AuthResp.CommandSigningPublicKey)
 	if err != nil || len(publicKeyBytes) != ed25519.PublicKeySize {
 		return errors.New("Control Plane did not provide a valid command signing key")
 	}
 	publicKey := ed25519.PublicKey(publicKeyBytes)
-	keyID, err := trust.PinPublicKey(filepath.Join(agentTrustDir(), "control-plane-key.json"), publicKey)
+	keyID, err := trust.PinPublicKey(filepath.Join(trustDir, "control-plane-key.json"), publicKey)
 	if err != nil { return fmt.Errorf("verify Control Plane identity: %w", err) }
 	if respEnv.AuthResp.CommandSigningKeyID == "" || respEnv.AuthResp.CommandSigningKeyID != keyID {
 		return errors.New("Control Plane command signing key ID mismatch")
 	}
-	replayGuard, err := trust.OpenReplayGuard(filepath.Join(agentTrustDir(), "command-replay.json"))
+	replayGuard, err := trust.OpenReplayGuard(filepath.Join(trustDir, "command-replay.json"))
 	if err != nil { return fmt.Errorf("open command replay protection: %w", err) }
 	c.commandPublicKey = publicKey
 	c.replayGuard = replayGuard
