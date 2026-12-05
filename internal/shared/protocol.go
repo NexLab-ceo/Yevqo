@@ -38,6 +38,8 @@ type AuthResponse struct {
 	UserId  int64
 	CommandSigningKeyID string `json:"command_signing_key_id,omitempty"`
 	CommandSigningPublicKey string `json:"command_signing_public_key,omitempty"`
+	AgentReleaseSigningKeyID string `json:"agent_release_signing_key_id,omitempty"`
+	AgentReleaseSigningPublicKey string `json:"agent_release_signing_public_key,omitempty"`
 }
 
 // ============================================================
