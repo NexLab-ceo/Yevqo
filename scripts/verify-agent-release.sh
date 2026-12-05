@@ -46,7 +46,7 @@ ACTUAL_KEY_ID="$(sha256sum "$TMP/public.raw" | awk '{print substr($1,1,32)}')"
 openssl pkey -pubin -inform DER -in "$TMP/public.der" -out "$TMP/public.pem" >/dev/null 2>&1 || fail "could not load pinned Ed25519 public key"
 printf '%s' "$SIGNATURE" | base64 -d > "$TMP/signature.bin" 2>/dev/null || fail "manifest signature is malformed"
 {
-  printf 'yevqo-agent-release-v1\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
+  printf 'yevqo:agent-release:v1\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n%s\n' \
     "$PRODUCT" "$VERSION" "$FILENAME" "$ARCH" "$DIGEST" "$SIZE" "$PUBLISHED" "$KEY_ID"
 } > "$TMP/manifest.canonical"
 openssl pkeyutl -verify -pubin -inkey "$TMP/public.pem" -rawin -in "$TMP/manifest.canonical" -sigfile "$TMP/signature.bin" >/dev/null 2>&1 || fail "release manifest signature is invalid"
