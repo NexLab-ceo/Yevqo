@@ -36,6 +36,8 @@ type AuthResponse struct {
 	Ok      bool
 	Message string
 	UserId  int64
+	CommandSigningKeyID string `json:"command_signing_key_id,omitempty"`
+	CommandSigningPublicKey string `json:"command_signing_public_key,omitempty"`
 }
 
 // ============================================================
@@ -47,6 +49,14 @@ type Command struct {
 	Action  string
 	Payload []byte
 	TraceID string `json:"trace_id,omitempty"`
+	SignatureVersion int `json:"signature_version,omitempty"`
+	SigningKeyID string `json:"signing_key_id,omitempty"`
+	IssuerID string `json:"issuer_id,omitempty"`
+	TargetID string `json:"target_id,omitempty"`
+	Sequence uint64 `json:"sequence,omitempty"`
+	IssuedAt int64 `json:"issued_at,omitempty"`
+	ExpiresAt int64 `json:"expires_at,omitempty"`
+	Signature []byte `json:"signature,omitempty"`
 }
 
 type CommandAck struct {
