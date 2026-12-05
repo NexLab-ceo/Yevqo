@@ -5,7 +5,6 @@ import (
  "crypto/sha256"
  "encoding/hex"
  "errors"
- "fmt"
  "regexp"
  "strconv"
  "strings"
