@@ -974,3 +974,14 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - Agent progress state `healthy` is no longer treated as terminal success in project history. Only the final Control Plane RPC response, after PID/port/commit validation, marks the run `succeeded`. The synchronous site-command route also finalizes the event-created history row as succeeded/failed after validation.
 - Raised the synchronous Deploy/Rebuild WebSocket command deadline from 25 minutes to 3 hours. The previous deadline was shorter than the supported 30-minute clone + 120-minute build configuration and could cancel valid long builds.
 - Added/updated state-mapping regression coverage. CI verification is pending. No customer site deployment or production database operation was executed.
+
+
+## 2026-12-05 — Integrate signed Control Plane → Agent commands (initial CI pending)
+
+- Connected the existing Ed25519 primitives to the WebSocket protocol. Control Plane startup now loads/creates its command-signing identity and durable sequence counter beneath the OS private config directory, never under the shared Yevqo data root.
+- Agent authentication advertises `command-signature-v1`; the Control Plane rejects older Agents that do not advertise the capability and returns its public signing key/fingerprint to compatible Agents.
+- Agent performs trust-on-first-use pinning in private OS config storage and refuses a changed signing key. It verifies Ed25519 signatures, target Agent ID and time bounds, then durably accepts replay state before ACK or execution.
+- Control Plane signs the exact action and payload together with issuer, target, command ID, sequence and issue/expiry timestamps. Exact retransmission of the latest signed command remains eligible for in-memory command deduplication; stale/replayed commands are rejected.
+- Added tests for TOFU key pinning and rejection of unapproved key changes. Existing sequence/replay/signature primitive tests remain in place.
+- Compatibility note: this is a protocol-breaking security gate for older Agents; they must be upgraded before receiving commands. Key rotation is intentionally fail-closed and currently requires explicit out-of-band re-enrollment; no automatic rotation protocol is implemented.
+- Current CI run is pending. No physical Android/Termux test, DEB build, package publication, production deployment or customer command was performed. Do not mark the feature production-verified until CI and device smoke tests pass.
