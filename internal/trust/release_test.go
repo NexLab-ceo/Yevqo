@@ -16,6 +16,15 @@ func testReleaseManifest(t *testing.T) (ReleaseManifest, []byte, time.Time) {
  return manifest,pub,now
 }
 
+func TestReleaseManifestCanonicalEncoding(t *testing.T) {
+	manifest, _, _ := testReleaseManifest(t)
+	want := "yevqo:agent-release:v1\nyevqo-agent\n1.2.3\nyevqo_1.2.3_aarch64.deb\naarch64\n" +
+		strings.Repeat("a", 64) + "\n123456\n2026-12-05T12:00:00Z\n" + manifest.KeyID + "\n"
+	if got := string(canonicalReleaseManifest(manifest)); got != want {
+		t.Fatalf("canonical release bytes mismatch:\\n got: %q\\nwant: %q", got, want)
+	}
+}
+
 func TestReleaseManifestRoundTrip(t *testing.T) {
  manifest,pub,_ := testReleaseManifest(t)
  if err := VerifyReleaseManifest(manifest,pub); err != nil { t.Fatalf("valid release rejected: %v",err) }
