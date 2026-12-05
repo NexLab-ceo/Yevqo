@@ -2,11 +2,23 @@ package control
 
 import (
 	"context"
+	"crypto/ed25519"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"veltrix/internal/shared"
+	"veltrix/internal/trust"
 )
+
+
+func newSignedCommandTestConn(t *testing.T) *AgentConn {
+ t.Helper()
+ _, privateKey, err := trust.GenerateKeyPair(); if err != nil { t.Fatal(err) }
+ sequence, err := trust.OpenSequenceCounter(filepath.Join(t.TempDir(), "private", "sequence.json")); if err != nil { t.Fatal(err) }
+ return &AgentConn{Device:&shared.Device{ID:1,UserID:1,DeviceID:"test-device"}, signingPrivateKey:ed25519.PrivateKey(privateKey), sequence:sequence,
+  send:make(chan []byte,1),pending:make(map[string]*pendingCommand),done:make(chan struct{})}
+}
 
 func TestHubReplacesOldDeviceConnection(t *testing.T) {
 	hub := NewHub()
@@ -75,11 +87,7 @@ func TestAgentConnResultAlsoConfirmsDelivery(t *testing.T) {
 }
 
 func TestSendCommandReturnsBufferedResultWhenConnectionClosesDuringAckWait(t *testing.T) {
-	conn := &AgentConn{
-		send: make(chan []byte, 1),
-		pending: make(map[string]*pendingCommand),
-		done: make(chan struct{}),
-	}
+	conn := newSignedCommandTestConn(t)
 	resultCh := make(chan *shared.Result, 1)
 	errCh := make(chan error, 1)
 	go func() {
@@ -124,11 +132,7 @@ func TestSendCommandReturnsBufferedResultWhenConnectionClosesDuringAckWait(t *te
 
 func TestSendCommandReturnsErrorWhenAgentDisconnectsAfterAck(t *testing.T) {
 	for attempt := 0; attempt < 64; attempt++ {
-		conn := &AgentConn{
-			send: make(chan []byte, 1),
-			pending: make(map[string]*pendingCommand),
-			done: make(chan struct{}),
-		}
+		conn := newSignedCommandTestConn(t)
 		type outcome struct {
 			result *shared.Result
 			err error
