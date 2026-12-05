@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -195,6 +196,16 @@ func debianVersionGreater(candidate, current string) bool {
 func (s *Server) handleAgentPackageUpdates(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet { http.Error(w, "method not allowed", http.StatusMethodNotAllowed); return }
 	dir := s.agentPackageDir()
+	name := strings.TrimPrefix(r.URL.Path, "/updates/agent/")
+	if name == "release-key.json" {
+		keyID, err := trust.KeyID(s.agentReleaseSigningPublicKey)
+		if err != nil { apiError(w, shared.ErrInternal("could not identify Agent release signing key")); return }
+		w.Header().Set("Cache-Control", "no-store")
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"version":1, "key_id":keyID, "public_key":base64.StdEncoding.EncodeToString(s.agentReleaseSigningPublicKey),
+		})
+		return
+	}
 	manifest, err := readAgentPackageManifest(dir)
 	if err != nil { apiError(w, shared.ErrInternal("could not read Agent package metadata")); return }
 	if manifest != nil {
@@ -203,7 +214,6 @@ func (s *Server) handleAgentPackageUpdates(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	name := strings.TrimPrefix(r.URL.Path, "/updates/agent/")
 	if name == "SHA256SUMS" {
 		if manifest == nil { http.NotFound(w, r); return }
 		data := []byte(manifest.SHA256 + "  " + manifest.Filename + "\n")
