@@ -76,6 +76,7 @@ type Client struct {
 	commandResults map[string]*commandExecution
 	commandOrder []string
 	commandPublicKey ed25519.PublicKey
+	releaseSigningPublicKey ed25519.PublicKey
 	replayGuard *trust.ReplayGuard
 }
 
@@ -309,6 +310,18 @@ func (c *Client) connect(ctx context.Context) error {
 	if err != nil { return fmt.Errorf("open command replay protection: %w", err) }
 	c.commandPublicKey = publicKey
 	c.replayGuard = replayGuard
+
+	releasePublicKeyBytes, err := base64.StdEncoding.DecodeString(respEnv.AuthResp.AgentReleaseSigningPublicKey)
+	if err != nil || len(releasePublicKeyBytes) != ed25519.PublicKeySize {
+		return errors.New("Control Plane did not provide a valid Agent release signing key")
+	}
+	releasePublicKey := ed25519.PublicKey(releasePublicKeyBytes)
+	releaseKeyID, err := trust.PinPublicKey(filepath.Join(trustDir, "agent-release-key.json"), releasePublicKey)
+	if err != nil { return fmt.Errorf("verify Agent release signing identity: %w", err) }
+	if respEnv.AuthResp.AgentReleaseSigningKeyID == "" || respEnv.AuthResp.AgentReleaseSigningKeyID != releaseKeyID {
+		return errors.New("Agent release signing key ID mismatch")
+	}
+	c.releaseSigningPublicKey = releasePublicKey
 
 	// The short deadline above is only for the authentication handshake.
 	// Restore the heartbeat deadline before the long-lived session starts.
