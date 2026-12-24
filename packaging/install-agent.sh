@@ -54,12 +54,15 @@ if [ -e "$PINNED_KEY" ]; then
   [ "$(jq -er '.key_id' "$PINNED_KEY")" = "$RELEASE_KEY_ID" ] || fail "Agent release signing key changed. Refusing automatic key replacement."
   [ "$(jq -er '.public_key' "$PINNED_KEY")" = "$RELEASE_PUBLIC_B64" ] || fail "Agent release signing public key changed."
 else
-  ln "$TMP/new-pinned-key.json" "$PINNED_KEY" 2>/dev/null || {
+  # Bash noclobber creates the destination with O_EXCL; unlike ln, this works
+  # on Android/Termux filesystems that do not support hard links.
+  if (set -o noclobber; cat "$TMP/new-pinned-key.json" > "$PINNED_KEY") 2>/dev/null; then
+    chmod 600 "$PINNED_KEY"
+  else
     [ -e "$PINNED_KEY" ] || fail "Could not securely pin Agent release signing key."
     [ "$(jq -er '.key_id' "$PINNED_KEY")" = "$RELEASE_KEY_ID" ] || fail "Agent release signing key changed during enrollment."
     [ "$(jq -er '.public_key' "$PINNED_KEY")" = "$RELEASE_PUBLIC_B64" ] || fail "Agent release signing public key changed during enrollment."
-  }
-  chmod 600 "$PINNED_KEY"
+  fi
 fi
 unset YEVQO_RELEASE_KEY_ID YEVQO_RELEASE_PUBLIC_KEY
 
