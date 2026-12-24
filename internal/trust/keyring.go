@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sync"
 )
 
 type keyFile struct {
@@ -18,9 +19,16 @@ type keyFile struct {
 	Private string `json:"private_key"`
 }
 
-// LoadOrCreateKeyPair loads or atomically creates a signing key at path.
+// keyPairCreateMu serializes creators in this process. O_EXCL below also
+// prevents replacing a key created by another process.
+var keyPairCreateMu sync.Mutex
+
+// LoadOrCreateKeyPair loads or creates a signing key at path without relying on
+// hard links, which are not permitted on some Android/Termux filesystems.
 // Callers must place path in private application storage, never shared /sdcard.
 func LoadOrCreateKeyPair(path string) (ed25519.PublicKey, ed25519.PrivateKey, error) {
+	keyPairCreateMu.Lock()
+	defer keyPairCreateMu.Unlock()
 	if path == "" { return nil, nil, errors.New("Yevqo signing key path is required") }
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o700); err != nil { return nil, nil, fmt.Errorf("create signing key directory: %w", err) }
@@ -31,18 +39,24 @@ func LoadOrCreateKeyPair(path string) (ed25519.PublicKey, ed25519.PrivateKey, er
 	document := keyFile{Version:1, KeyID:keyID, Public:base64.StdEncoding.EncodeToString(pub), Private:base64.StdEncoding.EncodeToString(priv)}
 	data, err := json.MarshalIndent(document, "", "  ")
 	if err != nil { return nil, nil, fmt.Errorf("encode signing key: %w", err) }
-	tmp, err := os.CreateTemp(dir, ".yevqo-signing-key-*")
-	if err != nil { return nil, nil, fmt.Errorf("create signing key temporary file: %w", err) }
-	tmpPath := tmp.Name()
-	defer os.Remove(tmpPath)
-	if err := tmp.Chmod(0o600); err != nil { _ = tmp.Close(); return nil, nil, fmt.Errorf("secure signing key: %w", err) }
-	if _, err := tmp.Write(data); err != nil { _ = tmp.Close(); return nil, nil, fmt.Errorf("write signing key: %w", err) }
-	if err := tmp.Sync(); err != nil { _ = tmp.Close(); return nil, nil, fmt.Errorf("sync signing key: %w", err) }
-	if err := tmp.Close(); err != nil { return nil, nil, fmt.Errorf("close signing key: %w", err) }
-	if err := os.Link(tmpPath, path); err != nil {
+	// Create the destination exclusively. Unlike hard links, O_EXCL works on
+	// Android app-private storage and guarantees that an existing key is never
+	// replaced. The process mutex prevents our own readers racing this write.
+	keyFile, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if err != nil {
 		if errors.Is(err, os.ErrExist) { return readKeyPair(path) }
-		return nil, nil, fmt.Errorf("publish signing key without replacement: %w", err)
+		return nil, nil, fmt.Errorf("create signing key without replacement: %w", err)
 	}
+	cleanup := true
+	defer func() {
+		_ = keyFile.Close()
+		if cleanup { _ = os.Remove(path) }
+	}()
+	if err := keyFile.Chmod(0o600); err != nil { return nil, nil, fmt.Errorf("secure signing key: %w", err) }
+	if _, err := keyFile.Write(data); err != nil { return nil, nil, fmt.Errorf("write signing key: %w", err) }
+	if err := keyFile.Sync(); err != nil { return nil, nil, fmt.Errorf("sync signing key: %w", err) }
+	if err := keyFile.Close(); err != nil { return nil, nil, fmt.Errorf("close signing key: %w", err) }
+	cleanup = false
 	if handle, err := os.Open(dir); err == nil { _ = handle.Sync(); _ = handle.Close() }
 	return pub, priv, nil
 }
