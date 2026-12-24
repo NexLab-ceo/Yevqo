@@ -80,4 +80,20 @@ if bash "$ROOT_DIR/scripts/verify-agent-release.sh" \
   fail "accepted package bytes modified after signing"
 fi
 
+
+# The installer must pin a new key using exclusive file creation, not hard links.
+# Exercise Bash noclobber semantics and ensure an existing pin is never overwritten.
+mkdir -p "$TMP/pin-test"
+printf 'trusted-key\n' > "$TMP/pin-test/new-key.json"
+if (set -o noclobber; cat "$TMP/pin-test/new-key.json" > "$TMP/pin-test/pinned.json") 2>/dev/null; then
+  :
+else
+  fail "could not create initial key pin"
+fi
+printf 'replacement-key\n' > "$TMP/pin-test/new-key.json"
+if (set -o noclobber; cat "$TMP/pin-test/new-key.json" > "$TMP/pin-test/pinned.json") 2>/dev/null; then
+  fail "overwrote an existing key pin"
+fi
+[ "$(cat "$TMP/pin-test/pinned.json")" = "trusted-key" ] || fail "existing key pin changed"
+
 printf 'Agent release verifier integration tests passed.\n'
