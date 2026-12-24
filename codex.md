@@ -1000,3 +1000,10 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 ## 2026-12-24 — Fix signing-key creation on Android/Termux
 
 - **P0 — Agent command-signing key persistence: PARTIAL.** Replaced hard-link publication (os.Link) with exclusive file creation (O_CREATE|O_EXCL) so key initialization works on Android/Termux filesystems that deny hard links. Existing keys are never overwritten; private-file mode remains 0600, data is synced, and failed writes clean up the newly-created incomplete file. Added concurrent-creation regression coverage. Go tests and Android ARM64 cross-compilation must pass in CI; physical Termux startup verification remains pending.
+
+
+## 2026-12-24 — Add installation guidance to the public website
+
+- Updated `NexLab-ceo/yevqo-website` on its existing `main` branch with a bilingual Install section and navigation link. The section explains the supported Android Agent flow: install Termux, sign in to the Yevqo Dashboard, open Devices → Connect, generate a one-use device pairing command, and run it in Termux. The primary CTA opens `https://app.yevqo.cc.cd/`.
+- The website does not expose a reusable pairing command or static package download: each command is account-generated, device-scoped and one-use. This change is installation guidance only; it does not complete the public installer mirror, release publication, or physical Android installation validation.
+- Static checks passed for document structure, Install navigation/section, Dashboard and Termux links, RU/EN copy, and inline JavaScript syntax. The website repository currently has no discoverable Actions workflow/build pipeline for this commit, so no GitHub Actions build result is claimed.
