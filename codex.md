@@ -1007,3 +1007,11 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - The authenticated Dashboard pairing command is intentionally generated as `curl -fsSL https://yevqo.cc.cd/install.sh | env YEVQO_RELEASE_KEY_ID=... YEVQO_RELEASE_PUBLIC_KEY=... bash -s -- <one-time-code>`. The public website repository `NexLab-ceo/yevqo-website` must therefore publish the exact contents of `packaging/install-agent.sh` from this repository at the root path `install.sh`.
 - Keep the installer as a standalone file; do not add installation instructions or an Install section to the homepage. The pairing code is one-time and expires; the script verifies the pinned Ed25519 release key and signed package manifest before installing and pairing the Agent.
 - Static verification must compare the website `install.sh` byte-for-byte with `packaging/install-agent.sh` and run `bash -n` on it. Website deployment/production availability must be checked separately.
+
+
+## 2026-12-24 — Fix release-key pinning on Termux
+
+- Replaced the standalone installer hard-link-based key publication with Bash noclobber exclusive file creation (O_EXCL), avoiding filesystems that reject hard links while refusing to overwrite an existing trust pin.
+- Kept the website root install.sh byte-identical to packaging/install-agent.sh.
+- Added an integration regression check for initial exclusive creation and rejection of overwriting an existing key pin.
+- CI and physical Android/Termux installation verification are pending.
