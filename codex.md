@@ -996,3 +996,7 @@ Do not introduce paid CI services or paid infrastructure. Prefer the repository'
 - The integration test also changes the signed digest and mutates the package bytes; both altered artifacts must be rejected.
 - Added the test to `.github/workflows/ci.yml` alongside shell syntax validation and Go tests. The same test passed locally in the available Linux container. A GitHub Actions run for these new commits has not yet been observed, so full CI verification remains pending.
 - No DEB packaging workflow, production deployment, release publication, pairing operation or device data was changed.
+
+## 2026-12-24 — Fix signing-key creation on Android/Termux
+
+- **P0 — Agent command-signing key persistence: PARTIAL.** Replaced hard-link publication (os.Link) with exclusive file creation (O_CREATE|O_EXCL) so key initialization works on Android/Termux filesystems that deny hard links. Existing keys are never overwritten; private-file mode remains 0600, data is synced, and failed writes clean up the newly-created incomplete file. Added concurrent-creation regression coverage. Go tests and Android ARM64 cross-compilation must pass in CI; physical Termux startup verification remains pending.
