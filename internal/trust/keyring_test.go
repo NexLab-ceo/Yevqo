@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 )
 
@@ -35,6 +36,29 @@ func TestLoadOrCreateKeyPairRejectsSymlink(t *testing.T) {
 	if err := os.WriteFile(target, data, 0o600); err != nil { t.Fatal(err) }
 	if err := os.Symlink(target, path); err != nil { t.Fatal(err) }
 	if _, _, err := LoadOrCreateKeyPair(path); err == nil { t.Fatal("symlink key path accepted") }
+}
+
+func TestLoadOrCreateKeyPairConcurrentCreation(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "key.json")
+	const workers = 12
+	publicKeys := make([][]byte, workers)
+	privateKeys := make([][]byte, workers)
+	errs := make([]error, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			publicKeys[i], privateKeys[i], errs[i] = LoadOrCreateKeyPair(path)
+		}(i)
+	}
+	wg.Wait()
+	for i := 0; i < workers; i++ {
+		if errs[i] != nil { t.Fatalf("worker %d: %v", i, errs[i]) }
+		if !bytes.Equal(publicKeys[0], publicKeys[i]) || !bytes.Equal(privateKeys[0], privateKeys[i]) {
+			t.Fatalf("worker %d received a different key pair", i)
+		}
+	}
 }
 
 func TestLoadOrCreateKeyPairRejectsCorruptPair(t *testing.T) {
